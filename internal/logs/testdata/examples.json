@@ -1,0 +1,606 @@
+{
+"start.found": [
+"xe 0000:03:00.0: [drm] Found battlemage (device ID e212) discrete display version 14.01 stepping B0",
+"xe 0000:01:00.0: [drm] Found BATTLEMAGE (device ID e20b) display"
+],
+"start.initialized": [
+"[drm] Initialized xe 1.1.0 for 0000:84:00.0 on minor 1"
+],
+"start.enabling": [
+"xe 0000:43:00.0: enabling device (0000 -> 0002)"
+],
+"start.vram": [
+"xe 0000:03:00.0: [drm] Total VRAM: 0x0000006000000000, 0x0000000400000000",
+"xe 0000:06:11.0: [drm] VRAM[0]: Actual physical size 0x00000000fc600000, usable size exclude stolen 0x00000000fc600000, CPU accessible size 0x00000000fc600000"
+],
+"start.bars": [
+"pci 0000:43:00.0: BAR 0 [mem 0x11800000000-0x11800ffffff 64bit pref]"
+],
+"start.rebar_ok": [
+"xe 0000:43:00.0: [drm] Attempting to resize bar from 256MiB -> 16384MiB",
+"xe 0000:43:00.0: BAR 2 [mem 0x20000000000-0x2000fffffff 64bit pref]: releasing"
+],
+"start.fused": [
+"xe 0000:43:00.0: [drm] GT1: vcs1 fused off"
+],
+"start.no_monitor": [
+"xe 0000:43:00.0: [drm] Cannot find any crtc or sizes"
+],
+"start.panic_planes": [
+"xe 0000:43:00.0: [drm] Registered 4 planes with drm panic"
+],
+"start.vgaarb": [
+"xe 0000:03:00.0: vgaarb: VGA decodes changed: olddecodes=none,decodes=none:owns=io",
+"xe 0000:01:00.0: vgaarb: deactivate vga console"
+],
+"start.pnp": [
+"pnp 00:00: disabling [mem 0xe0000000-0xefffffff] because it overlaps 0000:43:00.0 BAR 9 [mem 0x00000000-0x5ffffffff 64bit pref]"
+],
+"start.rebar_failed": [
+"xe 0000:43:00.0: [drm] Failed to resize BAR2 to 16384M (-ENOENT). Consider enabling 'Resizable BAR' support in your BIOS",
+"xe 0000:85:00.0: [drm] Failed to resize BAR2 to 16384M (-ENOSPC). Consider enabling 'Resizable BAR' support in your BIOS"
+],
+"start.small_bar": [
+"xe 0000:43:00.0: [drm] Small BAR device",
+"xe 0000:43:00.0: [drm] VRAM: 0x0000000400000000 is larger than resource 0x0000000010000000"
+],
+"start.bandwidth": [
+"xe 0000:03:00.0: 63.008 Gb/s available PCIe bandwidth, limited by 16.0 GT/s PCIe x4 link at 0000:00:01.1 (capable of 252.048 Gb/s with 32.0 GT/s PCIe x8 link)"
+],
+"start.param": [
+"xe: unknown parameter 'max_vf' ignored"
+],
+"start.unsupported": [
+"xe 0000:03:00.0: Your graphics device e212 is not officially supported\\x0aby xe driver in this kernel version. To force Xe probe,"
+],
+"start.blocked": [
+"xe 0000:03:00.0: Probe blocked for device [8086:e212].",
+"xe 0000:03:00.0: [drm] SIGID=101 PROBE: driver loading blocked for device 'e212'"
+],
+"start.probe_failed": [
+"xe 0000:e3:00.0: probe with driver xe failed with error -5",
+"xe 0000:01:00.0: probe with driver xe failed with error -110"
+],
+"start.pcode": [
+"xe 0000:01:00.0: [drm] *ERROR* PCODE initialization timedout after: 3 min"
+],
+"start.registers": [
+"xe 0000:03:00.0: [drm] *ERROR* failed to map registers",
+"xe 0000:03:00.0: [drm] *ERROR* Failed to map GTTMMADR_BAR"
+],
+"start.vram_bar": [
+"xe 0000:03:00.0: [drm] *ERROR* pci resource is not valid"
+],
+"start.msi": [
+"xe 0000:03:00.0: [drm] *ERROR* Failed to request MSI IRQ -28"
+],
+"start.mcr": [
+"xe 0000:03:00.0: [drm] GT0: Did not find MCR register 0x6210 in any MCR steering table"
+],
+"start.ubsan": [
+"UBSAN: array-index-out-of-bounds in drivers/mtd/devices/mtd_intel_dg.c:750:15"
+],
+"fw.using": [
+"xe 0000:84:00.0: [drm] GT0: Using GuC firmware from xe/bmg_guc_70.bin version 70.49.4"
+],
+"fw.late_using": [
+"xe 0000:03:00.0: [drm] Using fan_control firmware from xe/fan_control_8086_e212_8086_1114.bin version 203.0.0.0"
+],
+"fw.dmc": [
+"xe 0000:43:00.0: [drm] Finished loading DMC firmware i915/bmg_dmc.bin (v2.6)"
+],
+"fw.dmc_failed": [
+"xe 0000:03:00.0: [drm] Failed to load DMC firmware i915/bmg_dmc.bin (-ENOENT). Disabling runtime power management."
+],
+"fw.old": [
+"xe 0000:e3:00.0: [drm] GuC firmware (70.45.2) is recommended, but only (70.40.2) was found in xe/bmg_guc_70.bin"
+],
+"fw.hint": [
+"xe 0000:e3:00.0: [drm] Consider updating your linux-firmware pkg or downloading from https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git"
+],
+"fw.missing": [
+"xe 0000:03:00.0: Direct firmware load for xe/bmg_guc_70.bin failed with error -2",
+"xe 0000:03:00.0: [drm] GT0: GuC firmware xe/bmg_guc_70.bin: fetch failed with error -ENOENT",
+"xe 0000:03:00.0: [drm] Tile0: GT0: GuC firmware xe/bmg_guc_70.bin not found"
+],
+"fw.bo": [
+"xe 0000:e3:00.0: [drm] GuC firmware xe/bmg_guc_70.bin: copy failed with error -5"
+],
+"fw.swiotlb": [
+"xe 0000:e3:00.0: swiotlb buffer is full (sz: 393216 bytes), total 32768 (slots), used 0 (slots)"
+],
+"fw.load_failed": [
+"xe 0000:e3:00.0: [drm] *ERROR* GT0: Failed to initialize uC (-EIO)",
+"xe 0000:e3:00.0: [drm] *ERROR* GT0: GuC init failed with -EIO"
+],
+"fw.signature": [
+"xe 0000:03:00.0: [drm] *ERROR* GT0: firmware production part check failure"
+],
+"fw.unsupported": [
+"xe 0000:03:00.0: [drm] *ERROR* GT0: Unsupported GuC v70.5.1! v70.29.2 or newer is required"
+],
+"fw.huc": [
+"xe 0000:03:00.0: [drm] *ERROR* Tile0: GT1: HuC authentication failed (-EIO), continuing with no HuC"
+],
+"fw.slow": [
+"xe 0000:03:00.0: [drm] GT0: excessive init time: 312ms! [status = 0x8002F034, timeouts = 0]"
+],
+"fw.slpc": [
+"xe 0000:03:00.0: [drm] *ERROR* GT0: GuC PC Start failed: Dynamic GT frequency control and GT sleep states are now disabled."
+],
+"fw.late_failed": [
+"xe 0000:03:00.0: [drm] Can't init xe mei late bind missing mei component"
+],
+"sriov.pf": [
+"xe 0000:43:00.0: [drm] Running in SR-IOV PF mode"
+],
+"sriov.vf": [
+"xe 0000:03:00.1: [drm] Running in SR-IOV VF mode"
+],
+"sriov.not_available": [
+"xe 0000:00:02.0: [drm] Support for SR-IOV is not available"
+],
+"sriov.provisioned": [
+"xe 0000:03:00.0: [drm] GT0: PF: VF1..VF4 provisioned with 4234149888 (3.94 GiB) LMEM",
+"xe 0000:45:00.0: [drm] PF: Tile0: GT0: VF1..VF4 provisioned with 8192 GuC context IDs"
+],
+"sriov.non_profile": [
+"xe 0000:03:00.0: [drm] PF: Tile0: GT0: Using non-profile provisioning (VRAM 4234149888 vs 4294967296)"
+],
+"sriov.enabled": [
+"xe 0000:43:00.0: [drm] PF: Enabled 8 of 12 VFs"
+],
+"sriov.disabled": [
+"xe 0000:03:00.0: [drm] PF: Disabled 2 VFs"
+],
+"sriov.vf_bar_info": [
+"pci 0000:43:00.0: VF BAR 2 [mem 0x1fa00000000-0x1ffffffffff 64bit pref]: contains BAR 2 for 12 VFs"
+],
+"sriov.flr": [
+"xe 0000:03:00.0: [drm] GT0: PF: VF1 FLR"
+],
+"sriov.pause": [
+"xe 0000:03:00.0: [drm] GT0: PF: VF1 paused!"
+],
+"sriov.migration": [
+"xe 0000:03:00.1: [drm] VF: migration not supported by this module version"
+],
+"sriov.already": [
+"xe 0000:43:00.0: 8 VFs already enabled. Disable before enabling 4 VFs"
+],
+"sriov.count": [
+"xe 0000:03:00.0: 12 VFs requested; only 2 enabled"
+],
+"sriov.no_driver": [
+"pci 0000:03:00.0: no driver bound to device; cannot configure SR-IOV"
+],
+"sriov.assigned": [
+"xe 0000:03:00.0: Cannot modify SR-IOV while VFs are assigned"
+],
+"sriov.left": [
+"xe 0000:03:00.0: driver left SR-IOV enabled after remove"
+],
+"sriov.enable_failed": [
+"xe 0000:03:00.0: [drm] PF: Failed to enable 4 VFs (-ENOSPC)"
+],
+"sriov.no_mmio": [
+"vfio-pci 0000:43:00.0: not enough MMIO resources for SR-IOV"
+],
+"sriov.no_space": [
+"pci 0000:43:00.0: VF BAR 2 [mem size 0x600000000 64bit pref]: can't assign; no space"
+],
+"sriov.vf_bar_size": [
+"xe 0000:03:00.0: [drm] PF: Failed to set VF LMEM BAR size: -22"
+],
+"sriov.provision_failed": [
+"xe 0000:03:00.0: [drm] GT0: PF: Failed to provision VF1 with 8589934592 (8.00 GiB) LMEM (-ENOSPC)"
+],
+"sriov.flr_failed": [
+"xe 0000:03:00.0: [drm] GT0: PF: VF1 FLR didn't finish in 2000 ms (-ETIMEDOUT)"
+],
+"sriov.guest_guc": [
+"xe 0000:06:11.0: [drm] *ERROR* GT0: H2G request 0x550e failed: error 0x60 hint 0x0",
+"xe 0000:06:11.0: [drm] *ERROR* GT0: failed to enable GuC opt-in features: -EIO"
+],
+"sriov.abi": [
+"xe 0000:06:11.0: [drm] *ERROR* GT0: VF: Unable to confirm VF/PF ABI version 1.0 (-EPROTO)"
+],
+"sriov.vf_register": [
+"xe 0000:06:11.0: [drm] GT0: VF is trying to read an inaccessible register 0x6210+0x0"
+],
+"sriov.unbind": [
+"xe 0000:03:00.0: [drm] PF: LMTT0 invalidation failed (-ENODEV)",
+"xe 0000:03:00.0: [drm] *ERROR* GT1: TLB invalidation request failed (-ENODEV)"
+],
+"sriov.link": [
+"xe 0000:03:00.0: [drm] PF: Failed linking VF1"
+],
+"hang.check": [
+"xe 0000:01:00.0: [drm] GT1: Check job timeout: seqno=4294967169, lrc_seqno=4294967169, guc_id=0, not started"
+],
+"hang.job": [
+"xe 0000:03:00.0: [drm] Tile0: GT0: Timedout job: seqno=4988, lrc_seqno=4988, guc_id=2, flags=0x20 in yue-server [5523]",
+"xe 0000:03:00.0: [drm] Tile0: GT0: Timedout job: seqno=264746, lrc_seqno=264746, guc_id=0, flags=0x73 in no process [-1]"
+],
+"hang.trace": [
+"WARNING: drivers/gpu/drm/xe/xe_guc_submit.c:1580 at guc_exec_queue_timedout_job",
+"WARNING: CPU: 3 PID: 4121 at drivers/gpu/drm/xe/xe_guc_submit.c:1290 guc_exec_queue_timedout_job+0x6f1/0x900 [xe]"
+],
+"hang.kernel_job": [
+"xe 0000:03:00.0: [drm] Tile0: GT0: Kernel-submitted job timed out"
+],
+"hang.engine_reset": [
+"xe 0000:03:00.0: [drm] Tile0: GT0: Engine reset: engine_class=ccs, logical_mask: 0x1, guc_id=2, state=0x29"
+],
+"hang.gt_reset": [
+"xe 0000:2d:00.0: [drm] Tile0: GT0: trying reset from guc_exec_queue_timedout_job [xe]",
+"xe 0000:03:00.0: [drm] SIGID=106 Tile0: GT0: GT: reset done"
+],
+"hang.gt_reset_failed": [
+"xe 0000:2d:00.0: [drm] *ERROR* Tile0: GT0: reset failed (-ETIME)"
+],
+"hang.wedged": [
+"xe 0000:2d:00.0: [drm] *ERROR* CRITICAL: Xe has declared device 0000:2d:00.0 as wedged.",
+"xe 0000:03:00.0: [drm] *ERROR* SIGID=102 FATAL (-EIO) WEDGED: Device declared wedged!"
+],
+"hang.wedged_event": [
+"xe 0000:2d:00.0: [drm] device wedged, needs recovery"
+],
+"hang.coredump": [
+"xe 0000:2d:00.0: [drm] Xe device coredump has been created",
+"xe 0000:01:00.0: [drm] Check your /sys/class/drm/card0/device/devcoredump/data"
+],
+"hang.coredump_gone": [
+"xe 0000:03:00.0: [drm] Xe device coredump has been deleted."
+],
+"hang.tlb": [
+"xe 0000:2d:00.0: [drm] *ERROR* TLB invalidation fence timeout, seqno=320657 recv=320655",
+"xe 0000:03:00.0: [drm] *ERROR* GT1: TLB invalidation fence timeout, seqno=17 recv=16"
+],
+"hang.g2h": [
+"xe 0000:2d:00.0: [drm] *ERROR* Tile0: GT0: Timed out wait for G2H, fence 7002, action 3003, done no"
+],
+"hang.g2h_late": [
+"xe 0000:2d:00.0: [drm] Tile0: GT0: G2H fence (6935) not found!"
+],
+"hang.guc_pc": [
+"xe 0000:2d:00.0: [drm] *ERROR* Tile0: GT0: GuC PC query task state failed: -ETIME"
+],
+"hang.guc_crash": [
+"xe 0000:03:00.0: [drm] *ERROR* Tile0: GT0: GuC Exception notification"
+],
+"hang.schedule": [
+"xe 0000:03:00.0: [drm] GT0: Schedule disable failed to respond, guc_id=4"
+],
+"hang.cat": [
+"xe 0000:03:00.0: [drm] *ERROR* GT0: Memory CAT error reported by GuC!"
+],
+"hang.pagefault": [
+"xe 0000:03:00.0: [drm] *ERROR* SIGID=107 (-EINVAL) Tile0: GT0: PAGEFAULT: Unsuccessful response"
+],
+"hang.flip": [
+"xe 0000:03:00.0: [drm] *ERROR* [CRTC:88:pipe A] flip_done timed out"
+],
+"hang.hung_task": [
+"INFO: task kworker/u64:3:1234 blocked for more than 122 seconds."
+],
+"hang.lockup": [
+"watchdog: CPU10: Watchdog detected hard LOCKUP on cpu 10",
+"watchdog: BUG: soft lockup - CPU#3 stuck for 26s! [kworker/3:1:88]"
+],
+"hang.panic": [
+"Kernel panic - not syncing: Fatal exception in interrupt"
+],
+"hang.oops": [
+"BUG: kernel NULL pointer dereference, address: 0000000000000010",
+"BUG: unable to handle page fault for address: ffffc90001234000",
+"Oops: 0000 [#1] SMP NOPTI",
+"Oops: general protection fault, probably for non-canonical address 0xdead000000000100: 0000 [#1] SMP NOPTI",
+"kernel BUG at drivers/gpu/drm/xe/xe_bo.c:512!"
+],
+"hang.trace_rest": [
+"RIP: 0010:xe_vm_bind_ioctl+0x1a2/0x900 [xe]",
+"? xe_vm_bind_ioctl+0x1a2/0x900 [xe]",
+"vfio_pci_core_disable+0x3c/0x2f0 [vfio_pci_core]",
+"Workqueue: xe-ordered-wq xe_guc_exec_queue_lr_cleanup [xe]",
+"Modules linked in: xe drm_gpuvm drm_exec vfio_pci"
+],
+"mem.oom": [
+"Out of memory: Killed process 4121 (kvm) total-vm:34603008kB, anon-rss:33554432kB, file-rss:0kB, shmem-rss:0kB, UID:0 pgtables:67000kB oom_score_adj:0"
+],
+"mem.memlock": [
+"vfio_pin_pages_remote: RLIMIT_MEMLOCK (65536) exceeded"
+],
+"mem.vram_retry": [
+"xe 0000:03:00.0: [drm] VRAM allocation failed, retry count exceeded, ASID=12"
+],
+"mem.vm_worker": [
+"xe 0000:03:00.0: [drm] VM worker error: -12"
+],
+"mem.bad_page": [
+"xe 0000:03:00.0: [drm] *ERROR* 0x1f0000000 is reported as corrupted address by HW"
+],
+"mem.ras": [
+"xe 0000:03:00.0: [drm] *ERROR* [RAS]: Double-bit ECC error detected at sw address 0x1f0000000"
+],
+"mem.uncorrectable": [
+"xe 0000:03:00.0: [drm] *ERROR* Tile0: GT0: GuC: Uncorrectable local error! guc_id=3 class=ccs, logical_mask=0x1"
+],
+"power.limits_ok": [
+"xe 0000:43:00.0: [drm] Using mailbox commands for power limits",
+"xe 0000:43:00.0: [drm] PL2 is supported on channel 0"
+],
+"power.clamped": [
+"xe 0000:03:00.0: [drm] Power limit clamped as selected PL1 exceeds channel 0 limit"
+],
+"power.limits_failed": [
+"xe 0000:03:00.0: [drm] Failed to read power limits, check GPU firmware !"
+],
+"power.no_thermal": [
+"xe 0000:03:00.0: [drm] Thermal mailbox not supported by card firmware"
+],
+"power.pcode": [
+"xe 0000:03:00.0: [drm] *ERROR* PCODE Mailbox failed: -6 Illegal Command",
+"xe 0000:03:00.0: [drm] *ERROR* SIGID=105 (-ENXIO) Tile0: PCODE: Mailbox failed: Illegal Command"
+],
+"power.pcode_timeout": [
+"xe 0000:03:00.0: [drm] *ERROR* PCODE timeout, retrying with preemption disabled"
+],
+"power.forcewake": [
+"xe 0000:03:00.0: [drm] *ERROR* GT0: Force wake domain 0 failed to ack wake (-ETIMEDOUT) reg[0xa188] = 0x10001",
+"xe 0000:03:00.0: [drm] *ERROR* GT0: Force wake domain 0: wake. MMIO unreliable (forcewake register returns 0xFFFFFFFF)!"
+],
+"power.no_pm": [
+"xe 0000:06:11.0: [drm] unbounded parent pci bridge, device won't support any PM support."
+],
+"power.no_d3cold": [
+"xe 0000:03:00.0: [drm] BMG + D3Cold not supported on this platform"
+],
+"power.underflow": [
+"xe 0000:03:00.0: Runtime PM usage count underflow!"
+],
+"power.resume_failed": [
+"xe 0000:03:00.0: [drm] *ERROR* GT0: resume failed (-ETIMEDOUT)"
+],
+"power.lost": [
+"xe 0000:03:00.0: Unable to change power state from D3cold to D0, device inaccessible"
+],
+"power.refused": [
+"vfio-pci 0000:03:00.0: Refused to change power state from D3hot to D0"
+],
+"power.amc": [
+"xe 0000:03:00.0: [drm] AMC Alert: Thermal Trip"
+],
+"pcie.corrected": [
+"pcieport 0000:00:01.1: AER: Multiple Correctable error message received from 0000:07:00.0",
+"pcieport 0000:00:01.1: AER: Correctable Error message received from 0000:07:00.0"
+],
+"pcie.uncorrected": [
+"pcieport 0000:00:01.1: AER: Uncorrectable (Non-Fatal) error message received from 0000:03:00.0"
+],
+"pcie.bus_corrected": [
+"pcieport 0000:07:00.0: PCIe Bus Error: severity=Correctable, type=Data Link Layer, (Transmitter ID)",
+"pcieport 0000:07:00.0: PCIe Bus Error: severity=Correctable"
+],
+"pcie.bus_uncorrected": [
+"xe 0000:03:00.0: PCIe Bus Error: severity=Uncorrectable (Non-Fatal), type=Transaction Layer, (Requester ID)"
+],
+"pcie.status": [
+"pcieport 0000:07:00.0:   device [8086:e2ff] error status/mask=00001000/0000e000"
+],
+"pcie.bits": [
+"pcieport 0000:07:00.0:    [ 8] Rollover",
+"pcieport 0000:07:00.0:    [ 0] RxErr                  (First)"
+],
+"pcie.bits_bad": [
+"xe 0000:03:00.0:    [14] CmpltTO                (First)"
+],
+"pcie.recovered": [
+"pcieport 0000:00:01.1: AER: device recovery successful"
+],
+"pcie.recovery_failed": [
+"pcieport 0000:00:01.1: AER: device recovery failed",
+"xe 0000:03:00.0: AER: can't recover (no error_detected callback)"
+],
+"pcie.xe_handler": [
+"xe 0000:03:00.0: [drm] PCI error: detected state = 2"
+],
+"pcie.dpc": [
+"pcieport 0000:00:01.1: DPC: containment event, status:0x1f01: unmasked uncorrectable error detected"
+],
+"pcie.suppressed": [
+"aer_ratelimit: 143 callbacks suppressed"
+],
+"pcie.not_ready": [
+"vfio-pci 0000:03:00.0: not ready 1023ms after bus reset; waiting",
+"vfio-pci 0000:03:00.0: not ready 65535ms after bus reset; giving up"
+],
+"pcie.ready": [
+"vfio-pci 0000:03:00.0: ready 1023ms after bus reset"
+],
+"pcie.pending": [
+"vfio-pci 0000:03:00.1: timed out waiting for pending transaction; performing function level reset anyway"
+],
+"pcie.reserve": [
+"xe 0000:03:00.0: BAR 0: can't reserve [mem 0x8de0c000000-0x8de0cffffff 64bit pref]"
+],
+"iommu.on": [
+"pci 0000:00:00.2: AMD-Vi: IOMMU performance counters supported",
+"DMAR: Intel(R) Virtualization Technology for Directed I/O"
+],
+"iommu.group": [
+"pci 0000:03:00.0: Adding to iommu group 21"
+],
+"iommu.domain": [
+"iommu: Default domain type: Translated"
+],
+"iommu.skip_graphics": [
+"pci 0000:00:02.1: DMAR: Skip IOMMU disabling for graphics"
+],
+"iommu.ats_off": [
+"PCIe: ATS is disabled"
+],
+"iommu.amd_wait": [
+"AMD-Vi: IOMMU 0000:00:00.2: Completion-Wait loop timed out",
+"AMD-Vi: Completion-Wait loop timed out"
+],
+"iommu.amd_ats": [
+"iommu ivhd0: AMD-Vi: Event logged [IOTLB_INV_TIMEOUT device=0000:0b:00.0 address=0x100637de0]"
+],
+"iommu.intel_ats": [
+"DMAR: VT-d detected Invalidation Time-out Error: SID 0",
+"DMAR: QI PRIOR: Device-TLB Invalidation qw0 = 0x5300530400000003, qw1 = 0x1fff001",
+"DMAR: DRHD: handling fault status reg 40"
+],
+"iommu.amd_fault": [
+"vfio-pci 0000:03:00.1: AMD-Vi: Event logged [IO_PAGE_FAULT domain=0x0011 address=0xfd000000 flags=0x0000]"
+],
+"iommu.intel_fault": [
+"DMAR: DRHD: handling fault status reg 2",
+"DMAR: [DMA Read NO_PASID] Request device [03:00.0] fault addr 0xfd000000 [fault reason 0x06] PTE Read access is not set"
+],
+"iommu.table": [
+"iommu ivhd0: AMD-Vi: Event logged [ILLEGAL_DEV_TABLE_ENTRY device=0000:03:00.0 pasid=0x00000 address=0xfffffffdf8000000 flags=0x0a00]"
+],
+"iommu.no_remap": [
+"vfio_iommu_type1_attach_group: No interrupt remapping support.  Use the module param \"allow_unsafe_interrupts\" to enable VFIO IOMMU support on this platform"
+],
+"iommu.reset": [
+"vfio-pci 0000:03:00.1: failed to stop IOMMU for a PCI reset: -22"
+],
+"pass.reset": [
+"vfio-pci 0000:03:00.1: resetting",
+"vfio-pci 0000:03:00.1: reset done",
+"vfio-pci 0000:03:00.1: enabling device (0000 -> 0002)"
+],
+"pass.add": [
+"vfio_pci: add [8086:e212[ffffffff:ffffffff]] class 0x000000/00000000"
+],
+"pass.no_iommu": [
+"vfio-pci 0000:45:00.3: probe with driver vfio-pci failed with error -22"
+],
+"pass.probe_failed": [
+"vfio-pci 0000:03:00.0: probe with driver vfio-pci failed with error -16"
+],
+"pass.pf_busy": [
+"vfio-pci 0000:03:00.0: Cannot bind to PF with SR-IOV enabled"
+],
+"pass.request": [
+"vfio-pci 0000:03:00.1: Relaying device request to user (#0)"
+],
+"pass.blocked": [
+"vfio-pci 0000:03:00.1: Device is currently in use, task \"kvm\" (4121) blocked until device is released"
+],
+"pass.token": [
+"vfio-pci 0000:03:00.1: VF token required to access device"
+],
+"pass.mixed": [
+"vfio-pci 0000:03:00.0: VF 0000:03:00.1 bound to driver xe while PF bound to driver vfio-pci"
+],
+"pass.bars": [
+"vfio-pci 0000:03:00.0: vfio_bar_restore: reset recovery - restoring BARs"
+],
+"pass.intx": [
+"vfio-pci 0000:03:00.1: Masking broken INTx support"
+],
+"pass.xe_vfio": [
+"xe-vfio-pci 0000:03:00.1: Failed to prepare FLR: -110"
+],
+"fwup.mtd_create": [
+"Creating 4 MTD partitions on \"xe.nvm.768\":"
+],
+"fwup.mtd_delete": [
+"Deleting MTD partitions on \"xe.nvm.768\":",
+"Deleting xe.nvm.768.GSC MTD partition"
+],
+"fwup.nvm": [
+"xe 0000:03:00.0: [drm] NVM access overridden by jumper"
+],
+"fwup.gsc": [
+"xe 0000:03:00.0: [drm] *ERROR* gsc aux init failed -12"
+],
+"fwup.reset": [
+"mei_gsc xe.mei-gscfi.768: unexpected reset: dev_state = ENABLED fw status = 00000255 00000000 00000000 00000000 00000000 00000000"
+],
+"fwup.not_ready": [
+"mei_gsc xe.mei-gscfi.768: wait hw ready failed",
+"mei mei1: wait hw ready failed"
+],
+"fwup.disabled": [
+"mei_gsc xe.mei-gscfi.768: reset: reached maximal consecutive resets: disabling the device",
+"mei mei1: reset: reached maximal consecutive resets: disabling the device"
+],
+"audio.bound": [
+"snd_hda_intel 0000:44:00.0: bound 0000:43:00.0 (ops intel_audio_component_bind_ops [xe])",
+"snd_hda_intel 0000:04:00.0: bound 0000:03:00.0 (ops lmtt_ml_ops [xe])"
+],
+"audio.no_gfx": [
+"snd_hda_intel 0000:05:00.0: error -ENODEV: HSW/BDW HD-audio HDMI/DP requires binding with gfx driver"
+],
+"audio.codec": [
+"snd_hda_intel 0000:04:00.0: azx_get_response timeout, switching to polling mode: last cmd=0x200f0000"
+],
+"vm.no_device": [
+"kvm: -device vfio-pci,host=0000:03:00.1,id=hostpci1,bus=ich9-pcie-port-2,addr=0x0: vfio /sys/bus/pci/devices/0000:03:00.1: no such host device: No such file or directory"
+],
+"vm.group": [
+"vfio 0000:03:00.0: group 14 is not viable"
+],
+"vm.power": [
+"kvm: vfio: Unable to power on device, stuck in D3"
+],
+"vm.no_reset": [
+"kvm: vfio: Cannot reset device 0000:03:00.0, no available reset mechanism."
+],
+"vm.p2p": [
+"0000:03:00.1: PCI peer-to-peer transactions on BARs are not supported."
+],
+"vm.dma": [
+"vfio: DMA mapping failed, unable to continue"
+],
+"vm.kvm_run": [
+"error: kvm run failed Bad address"
+],
+"vm.mmap": [
+"kvm: Failed to mmap 0000:03:00.1 BAR 2. Performance may be slow"
+],
+"vm.pve_iommu": [
+"cannot prepare PCI pass-through, IOMMU not present"
+],
+"vm.pve_dead": [
+"cannot prepare PCI pass-through - device '0000:03:00.0' is not responding; recovering it may need a host reboot"
+],
+"vm.pve_bind": [
+"PCI device '0000:03:00.1' is currently reserved for use by VMID 101"
+],
+"vm.pve_reset": [
+"failed to reset PCI device '0000:03:00.0', but trying to continue as not all devices need a reset"
+],
+"vm.fwupd": [
+"failed to wait for reconnect: "
+],
+"start.survivability_runtime": [
+"xe 0000:03:00.0: Runtime Survivability mode enabled",
+"xe 0000:03:00.0: Firmware flash required, Please refer to the userspace documentation for more details!",
+"xe 0000:03:00.0: [drm] *ERROR* SIGID=103 SURVIVABILITY: Firmware flash required!"
+],
+"start.survivability_critical": [
+"xe 0000:03:00.0: Survivability Boot Status : Critical Failure (2)"
+],
+"start.survivability_boot": [
+"xe 0000:03:00.0: [drm] *ERROR* SIGID=103 FATAL SURVIVABILITY: Boot Mode enabled!"
+],
+"start.survivability_mode": [
+"xe 0000:03:00.0: In Survivability Mode",
+"xe 0000:03:00.0: [drm] SIGID=103 SURVIVABILITY: Boot Mode enabled!"
+],
+"hang.wedged_debug": [
+"xe 0000:03:00.0: [drm] device wedged, but no recovery needed"
+],
+"pcie.advisory": [
+"xe 0000:03:00.0: PCIe Bus Error: severity=Uncorrectable (Non-Fatal)"
+],
+"pcie.bits_advisory": [
+"xe 0000:03:00.0:    [14] CmpltTO                (First)"
+]
+}

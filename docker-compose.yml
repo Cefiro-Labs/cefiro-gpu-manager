@@ -1,0 +1,87 @@
+# Cefiro GPU Manager: Intel Arc Pro B50/B60/B70 en Linux, desde el navegador.
+# Cefiro GPU Manager: Intel Arc Pro B50/B60/B70 on Linux, from your browser.
+#
+# ES  Ver cómo es, sin tarjeta y sin permisos (todo simulado):
+# EN  See what it looks like, with no card and no privileges (all simulated):
+#       docker build -t cefiro-gpu-manager . && docker run --rm -p 8650:8650 -e CEFIRO_GPU_MANAGER_DEMO=1 cefiro-gpu-manager
+#
+# ES  Primera vez en tu servidor, solo mirar: no cambia nada en el equipo.
+# EN  First time on your server, look only: it changes nothing on the machine.
+#       CEFIRO_GPU_MANAGER_READONLY=1 docker compose up -d --build
+#
+# ES  Uso normal. La contraseña del primer arranque sale en el registro:
+# EN  Normal use. The first start prints the password in the log:
+#       docker compose up -d --build && docker compose logs cefiro-gpu-manager
+#
+# ES  Tiene que ejecutarse en el equipo donde está la tarjeta (Proxmox, Debian...),
+#     no dentro de un LXC. En TrueNAS usa deploy/truenas-compose.yaml.
+# EN  It must run on the machine that holds the card (Proxmox, Debian...), not
+#     inside an LXC. On TrueNAS use deploy/truenas-compose.yaml.
+
+services:
+  cefiro-gpu-manager:
+    image: cefiro-gpu-manager
+    build: .
+    container_name: cefiro-gpu-manager
+
+    # ES  Escribir firmware, crear VF y cambiar de driver son tareas de root en el
+    #     propio equipo. "privileged" da acceso a /sys y a los dispositivos; "pid: host"
+    #     permite usar las órdenes del equipo (modprobe, systemctl, qm...).
+    # EN  Writing firmware, creating VFs and changing drivers are root's work on the
+    #     machine itself. "privileged" gives access to /sys and the devices; "pid: host"
+    #     lets it use the machine's own commands (modprobe, systemctl, qm...).
+    privileged: true
+    pid: host
+
+    # ES  Por defecto se puede entrar desde cualquier red del equipo, y quien entre en
+    #     Cefiro es root en él. Mejor limítalo a la IP de tu red local (en un fichero
+    #     .env: CEFIRO_GPU_MANAGER_BIND=192.168.1.10) y nunca lo abras a internet. Docker publica
+    #     sus puertos saltándose ufw. Si el puerto choca con otro, cambia CEFIRO_GPU_MANAGER_PORT.
+    # EN  By default it can be reached from every network of the machine, and whoever
+    #     gets into Cefiro is root on it. Better limit it to your LAN address (in a
+    #     .env file: CEFIRO_GPU_MANAGER_BIND=192.168.1.10) and never open it to the internet. Docker
+    #     publishes its ports around ufw. If the port clashes, change CEFIRO_GPU_MANAGER_PORT.
+    ports:
+      - "${CEFIRO_GPU_MANAGER_BIND:-0.0.0.0}:${CEFIRO_GPU_MANAGER_PORT:-8650}:8650"
+
+    environment:
+      # ES  Al menos 10 caracteres. Vacía: se genera una. Solo cuenta cuando cambia: si
+      #     luego la cambias en la web, vale la de la web. Para recuperarla, pon otra aquí.
+      # EN  At least 10 characters. Empty: one is generated. It only counts when it
+      #     changes: if you change the password later in the web page, that one stands.
+      #     To reset it, put another one here.
+      CEFIRO_GPU_MANAGER_PASSWORD: "${CEFIRO_GPU_MANAGER_PASSWORD:-}"
+      # ES  1 = solo mirar, y también cualquier valor que no se entienda. 0 o vacía = no.
+      # EN  1 = look only, and so is any value that is not understood. 0 or empty = no.
+      CEFIRO_GPU_MANAGER_READONLY: "${CEFIRO_GPU_MANAGER_READONLY:-}"
+      # ES  1 = HTTPS con un certificado propio (el navegador avisará).
+      # EN  1 = HTTPS with its own certificate (the browser will warn).
+      CEFIRO_GPU_MANAGER_TLS: "${CEFIRO_GPU_MANAGER_TLS:-}"
+      # ES  Qué hace con el firmware y los drivers nuevos hasta que lo elijas en la web:
+      #     auto (los descarga; nunca los instala), notify (solo avisa) u off (no pregunta
+      #     a nadie). Vacía = auto.
+      # EN  What to do about new firmware and drivers until you choose it in the web page:
+      #     auto (downloads them, never installs them), notify (only tells you) or off
+      #     (asks nobody). Empty = auto.
+      CEFIRO_GPU_MANAGER_DOWNLOADS: "${CEFIRO_GPU_MANAGER_DOWNLOADS:-}"
+
+    volumes:
+      # ES  Los dispositivos de la tarjeta cambian al recargar el driver: hay que ver
+      #     los del equipo, no una copia del momento en que arrancó el contenedor.
+      # EN  The card's devices change when the driver is reloaded: it must see the
+      #     machine's own, not a copy from when the container started.
+      - /dev:/dev
+      - /sys:/sys
+      # ES  Memoria de cada VF. Si Docker dice "not a shared or slave mount", quita ":rslave".
+      # EN  Memory of each VF. If Docker says "not a shared or slave mount", drop ":rslave".
+      - /sys/kernel/debug:/sys/kernel/debug:rslave
+      # ES  Configuración, firmware descargado y copias de seguridad de la tarjeta.
+      # EN  Configuration, downloaded firmware and backups of the card.
+      - ./data:/data
+
+    restart: unless-stopped
+    # ES  Al parar, Cefiro termina antes lo que esté haciendo: cortar una escritura de
+    #     firmware puede dejar la tarjeta inservible.
+    # EN  When stopping, Cefiro first finishes what it is doing: cutting a firmware
+    #     write short can leave the card unusable.
+    stop_grace_period: 70m

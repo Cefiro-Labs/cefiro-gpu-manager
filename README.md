@@ -1,3 +1,103 @@
-# Cefiro GPU Manager
+<h1 align="center">
+  <img src="assets/icon.svg" alt="Cefiro GPU Manager icon" width="128" height="128">
+  <br>Cefiro GPU Manager
+</h1>
+<p align="center">
+  Firmware, partitions and monitoring for Intel Arc Pro B50, B60 and B70 on Linux, from your browser.
+  <br />
+  <a href="#about">About</a>
+  ·
+  <a href="#install">Install</a>
+  ·
+  <a href="docs/manual.md">Manual</a>
+  ·
+  <a href="docs/manual.es.md">Manual en español</a>
+  ·
+  <a href="#building">Building</a>
+</p>
 
-Firmware, partitions and monitoring for Intel Arc Pro B50, B60 and B70 on Linux, from your browser.
+<p align="center">
+  <img src="docs/images/cefiro-gpu-manager.png" alt="The overview of Cefiro GPU Manager: a simulated Arc Pro B50 split among three virtual machines, with its load, temperature, power and fan" width="900">
+</p>
+
+## About
+
+Cefiro GPU Manager is a web panel that runs in a Docker container on the machine that holds the card. It updates the
+firmware, splits the card among your virtual machines with SR-IOV, decides what the card does at boot and shows what
+it is doing.
+
+Every change is shown before it happens: **what changes, what is lost, the exact commands and how to undo it**. You can
+update only the parts of the firmware you want and keep the rest, such as the “golden” configuration of a B50 with 24
+partitions.
+
+It doesn't depend on any hypervisor. It recognizes the machines of Proxmox VE, libvirt, TrueNAS and Unraid, and those of
+others based on QEMU while they are running.
+
+> [!WARNING]
+> Tested against a simulated card and Intel's real firmware images, but **not yet on a real card**. Start in read-only
+> mode, and copy the card's memory before writing firmware.
+
+## Features
+
+|  |  |
+|---|---|
+| **Firmware** | Ready-made profiles or each of the four parts on its own, with what you gain and lose. The golden is recognized by its fingerprint and protected. |
+| **Partitions** | Memory and GPU time split among your virtual machines, from an example or by hand. |
+| **Boot** | The card on the host, split, or reserved whole for one VM, with the kernel options each case needs. |
+| **Monitor** | Temperature, power, clock, fan, memory and load by engine and partition, the system's logs explained, and `/metrics` for Prometheus. |
+| **Performance** | A goal, such as staying under a temperature, or power, clock, fan and limits by hand. |
+| **Downloads** | New signed firmware and the driver for Windows VMs, downloaded by itself and never installed by itself. |
+| **Diagnostics** | The known problems of these cards on Linux, and how to solve them. |
+
+## Install
+
+On the machine that holds the card, with Docker 25 or later and Linux 6.17 or later to split it:
+
+```bash
+git clone https://github.com/Cefiro-Labs/cefiro-gpu-manager.git
+cd cefiro-gpu-manager
+cp .env.example .env                       # read-only until you change it
+docker compose up -d --build
+docker compose logs cefiro-gpu-manager     # the first-start password is here
+```
+
+Open `http://<host-ip>:8650`. When you want to make changes, set `CEFIRO_GPU_MANAGER_READONLY=0` in `.env` and run
+`docker compose up -d` again.
+
+**Whoever gets into this panel is root on your host**: the container is privileged. Don't expose it to the internet.
+
+There are other ways to install it [on TrueNAS](deploy/truenas-compose.yaml) and [without Docker](deploy/install.sh).
+
+### Try it without a card
+
+```bash
+docker build -t cefiro-gpu-manager .
+docker run --rm -p 8650:8650 -e CEFIRO_GPU_MANAGER_DEMO=1 cefiro-gpu-manager
+```
+
+Everything is simulated: a golden B50 split among three machines, and a B60.
+
+## Manual
+
+The [manual](docs/manual.md) covers the settings, what goes out to the internet, what to know about these cards and what
+to do if the host doesn't boot. It is also [in Spanish](docs/manual.es.md).
+
+## Building
+
+```bash
+docker build -t cefiro-gpu-manager .       # the image
+docker/smoke.sh cefiro-gpu-manager         # check it
+docker run --rm -v "$PWD":/src -w /src golang:1.27-alpine go test ./...
+```
+
+The code's architecture and conventions are in [AGENTS.md](AGENTS.md), the API in [docs/API.md](docs/API.md) and the
+design in [docs/DESIGN.md](docs/DESIGN.md).
+
+## License
+
+Cefiro GPU Manager is distributed under the [Apache License 2.0](LICENSE). The image includes software under other
+licenses (Alpine Linux packages, Intel's igsc and MeTee, and 7-Zip); those of igsc, MeTee and 7-Zip are in
+`/usr/share/licenses`.
+
+Not affiliated with Intel. The firmware belongs to Intel: it isn't in this repository or in the image, and is downloaded from
+Intel's servers or from LVFS.
