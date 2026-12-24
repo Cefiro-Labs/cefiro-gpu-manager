@@ -34,8 +34,7 @@ Every change is shown before it happens: what changes, what is lost, the exact c
 ## Try it without a card
 
 ```sh
-docker build -t cefiro-gpu-manager .
-docker run --rm -p 8650:8650 -e CEFIRO_GPU_MANAGER_DEMO=1 cefiro-gpu-manager
+docker run --rm -p 8650:8650 -e CEFIRO_GPU_MANAGER_DEMO=1 ghcr.io/cefiro-labs/cefiro-gpu-manager
 ```
 
 Open <http://localhost:8650>. It is a simulated host with a golden B50 split among three machines and a B60. To see it as on
@@ -46,23 +45,26 @@ your system, replace the `1` with `proxmox`, `truenas`, `unraid`, `debian`, `fed
 You need Linux 6.17 or later to split the card (7.1 or later is the most comfortable).
 
 ```sh
-docker compose up -d --build
+curl -fsSLO https://github.com/Cefiro-Labs/cefiro-gpu-manager/releases/latest/download/docker-compose.yml
+echo CEFIRO_GPU_MANAGER_READONLY=1 > .env
+docker compose up -d
 docker logs cefiro-gpu-manager      # the first-start password is here
 ```
 
 Open `http://<host-ip>:8650`.
 
-1. Copy `.env.example` to `.env` and leave `CEFIRO_GPU_MANAGER_READONLY=1` the first time: you see everything and can review
-   the plans, but nothing is changed.
+1. With `CEFIRO_GPU_MANAGER_READONLY=1` in `.env` you see everything and can review the plans, but nothing is changed. Leave it
+   like that the first time.
 2. Look at **Diagnostics**.
 3. Set it to `0`, run `docker compose up -d` again and make a copy from **Firmware**.
 
-To update, `git pull` and `docker compose up -d --build`. Your settings, firmware and copies stay in `data/`.
+To update, `docker compose pull` and `docker compose up -d`. Your settings, firmware and copies stay in `data/`.
 
 **Whoever gets into this panel is root on your host.** The container needs `privileged` and `pid: host` to load
 drivers, write to `/sys` and run the system's tools. Do not expose it to the internet.
 
-On TrueNAS use [`deploy/truenas-compose.yaml`](../deploy/truenas-compose.yaml). To install it without Docker, [`deploy/install.sh`](../deploy/install.sh).
+On TrueNAS use [`deploy/truenas-compose.yaml`](../deploy/truenas-compose.yaml). To install it without Docker, download the
+`linux-amd64` file of the [latest release](https://github.com/Cefiro-Labs/cefiro-gpu-manager/releases/latest) and run its `install.sh`.
 
 | Variable | What for |
 |---|---|
@@ -114,8 +116,8 @@ docker run --rm -v "$PWD":/src -w /src golang:1.27-alpine go test ./...
 docker run --rm -v "$PWD/web":/web -w /web node:24-alpine sh -c 'npm ci && npm run check && npm run build'
 ```
 
-With the image built, `docker/smoke.sh cefiro-gpu-manager` checks that it starts and has its tools. To take just the programs out,
-without a container:
+`docker compose up -d --build` builds it from the code and runs it. With the image built, `docker/smoke.sh
+cefiro-gpu-manager` checks that it starts and has its tools. To take just the programs out, without a container:
 
 ```sh
 docker build --platform linux/amd64 --target native --output bin .

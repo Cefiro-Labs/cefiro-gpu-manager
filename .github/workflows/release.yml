@@ -1,0 +1,82 @@
+# Publishes a version when its tag vX.Y.Z is pushed: the image for amd64 and arm64,
+# the files to install it without Docker, and the release with docs/releases/vX.Y.Z.md.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/cefiro-labs/cefiro-gpu-manager
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  publish:
+    name: Publish
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Check the version
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          grep -qx "ARG VERSION=$version" Dockerfile || { echo "::error::The Dockerfile has another version."; exit 1; }
+          test -s "docs/releases/v$version.md" || { echo "::error::The release notes are missing."; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::The tag is not on main."; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the files to install it without Docker
+        run: |
+          name=cefiro-gpu-manager-$VERSION-linux-amd64
+          docker buildx build --platform linux/amd64 --target native --output "type=local,dest=out/$name" .
+          test "$("out/$name/cefiro-gpu-manager" version)" = "$VERSION"
+          mkdir dist
+          tar -C out --owner=0 --group=0 -czf "dist/$name.tar.gz" "$name"
+          cp docker-compose.yml dist/
+          cd dist && sha256sum "$name.tar.gz" docker-compose.yml > SHA256SUMS
+
+      - name: Build the image and try it
+        run: |
+          docker buildx build --platform linux/amd64 --load -t cefiro-gpu-manager .
+          docker/smoke.sh cefiro-gpu-manager
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish the image
+        run: |
+          docker buildx build --platform linux/amd64,linux/arm64 --push \
+            --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --annotation "index:org.opencontainers.image.description=Firmware, SR-IOV partitions and monitoring for Intel Arc Pro B50, B60 and B70 on Linux" \
+            --annotation "index:org.opencontainers.image.licenses=Apache-2.0" \
+            -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag \
+            --title "Cefiro GPU Manager $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md"

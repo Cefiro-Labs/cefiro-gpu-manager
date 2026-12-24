@@ -1,6 +1,7 @@
 # Only what the build needs: data/ holds credentials and firmware backups.
 *
 !go.mod
+!LICENSE
 !cmd
 !internal
 !web

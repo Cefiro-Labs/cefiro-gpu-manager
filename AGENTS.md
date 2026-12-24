@@ -46,6 +46,13 @@ docker build --platform linux/amd64 --target native --output bin .   # only the 
 
 How to run the browser tests is at the top of `web/test/ui.test.mjs`. CI also checks `gofmt` and `go vet`.
 
+## Releasing
+
+1. Change `VERSION` at the top of the `Dockerfile` and write `docs/releases/vX.Y.Z.md`, in English.
+2. Once that is on `main` and its checks pass, push the tag `vX.Y.Z`.
+
+`release.yml` checks everything again, publishes the image for amd64 and arm64 and creates the release with those notes.
+
 ## Texts
 
 - Every text of the UI is in Spanish and English and says the same in both: plain, without exclamation marks, and claiming

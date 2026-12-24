@@ -4,6 +4,8 @@
 # It needs BuildKit 0.12 or newer, which comes with Docker 25.
 
 ARG ALPINE=3.25
+# The version of Cefiro is written only here. A release needs its notes in docs/releases.
+ARG VERSION=0.1.0
 
 # igsc writes the firmware. Distributions ship old versions or none, so it is built
 # from Intel's source, pinned by commit, and fully static: the native install uses
@@ -54,10 +56,13 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web ./
 RUN npm run build
+# What ends up inside the page has licenses of its own.
+RUN mkdir /licenses && for p in svelte @fontsource-variable/geist @fontsource/ibm-plex-mono; do \
+      cat node_modules/$p/LICENSE* > "/licenses/$(basename "$p").txt"; done
 
 # Static on purpose: the app copies itself to the host for the boot service.
 FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS app
-ARG TARGETOS TARGETARCH VERSION=dev
+ARG TARGETOS TARGETARCH VERSION
 WORKDIR /src
 COPY go.mod ./
 COPY cmd ./cmd
@@ -73,12 +78,16 @@ FROM scratch AS native
 COPY --from=app /out/cefiro-gpu-manager /
 COPY --from=igsc /out/ /
 COPY --from=sevenzip /out/ /
+COPY --from=web /licenses /licenses/
+COPY LICENSE /licenses/cefiro-gpu-manager.txt
 COPY deploy/install.sh deploy/cefiro-gpu-manager.service /
 
 FROM alpine:${ALPINE}
-ARG VERSION=dev
+ARG VERSION
 LABEL org.opencontainers.image.title="Cefiro GPU Manager" \
       org.opencontainers.image.description="Firmware, boot driver, SR-IOV and monitoring for Intel Arc Pro B50/B60/B70 on Linux" \
+      org.opencontainers.image.source="https://github.com/Cefiro-Labs/cefiro-gpu-manager" \
+      org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="$VERSION"
 # util-linux-misc has nsenter, which runs the host's own commands.
 RUN apk add --no-cache ca-certificates util-linux-misc
@@ -86,6 +95,8 @@ COPY --from=igsc /out/igsc /usr/local/bin/
 COPY --from=igsc /out/licenses /usr/share/licenses/
 COPY --from=sevenzip /out/7zzs /usr/local/bin/
 COPY --from=sevenzip /out/licenses /usr/share/licenses/
+COPY --from=web /licenses /usr/share/licenses/
+COPY LICENSE /usr/share/licenses/cefiro-gpu-manager.txt
 COPY --from=app /out/cefiro-gpu-manager /usr/local/bin/
 ENV CEFIRO_GPU_MANAGER_DATA=/data
 EXPOSE 8650

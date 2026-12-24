@@ -5,29 +5,20 @@
 #        escribir, también en las carpetas de encima: el NAS ejecuta como root lo que
 #        Cefiro guarda ahí. No uses el ajuste "Apps" ni lo compartas por SMB o NFS.
 #        Cambia aquí /mnt/tank/cefiro-gpu-manager por su ruta, en los DOS sitios.
-#     2. Lleva la imagen al NAS desde el equipo donde la construyas:
-#          docker build --platform linux/amd64 -t cefiro-gpu-manager .
-#          docker save cefiro-gpu-manager | ssh root@nas docker load
-#     3. Apps > Discover Apps > menú de tres puntos > Install via YAML, y pega esto.
-#     4. La contraseña del primer arranque sale en el registro de la app.
+#     2. Apps > Discover Apps > menú de tres puntos > Install via YAML, y pega esto.
+#     3. La contraseña del primer arranque sale en el registro de la app.
 #
 # EN  1. Create a dataset just for Cefiro, not encrypted (or unlocked by itself) and
 #        that allows running programs. Root must own it and be the only one who can
 #        write, in the folders above it too: the NAS runs as root what Cefiro keeps
 #        there. Do not use the "Apps" preset and do not share it over SMB or NFS.
 #        Replace /mnt/tank/cefiro-gpu-manager with its path, in BOTH places.
-#     2. Bring the image to the NAS from the machine where you build it:
-#          docker build --platform linux/amd64 -t cefiro-gpu-manager .
-#          docker save cefiro-gpu-manager | ssh root@nas docker load
-#     3. Apps > Discover Apps > three-dot menu > Install via YAML, and paste this.
-#     4. The first start prints the password in the app's log.
+#     2. Apps > Discover Apps > three-dot menu > Install via YAML, and paste this.
+#     3. The first start prints the password in the app's log.
 
 services:
   cefiro-gpu-manager:
-    image: cefiro-gpu-manager:latest
-    # ES  La imagen es la que has cargado tú: nunca se busca en internet.
-    # EN  The image is the one you loaded: it is never looked up on the internet.
-    pull_policy: never
+    image: ghcr.io/cefiro-labs/cefiro-gpu-manager:latest
 
     # ES  Cefiro administra la tarjeta como root del NAS. Por eso necesita estos dos.
     # EN  Cefiro manages the card as the NAS's root. That is why it needs these two.

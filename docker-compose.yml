@@ -3,15 +3,19 @@
 #
 # ES  Ver cómo es, sin tarjeta y sin permisos (todo simulado):
 # EN  See what it looks like, with no card and no privileges (all simulated):
-#       docker build -t cefiro-gpu-manager . && docker run --rm -p 8650:8650 -e CEFIRO_GPU_MANAGER_DEMO=1 cefiro-gpu-manager
+#       docker run --rm -p 8650:8650 -e CEFIRO_GPU_MANAGER_DEMO=1 ghcr.io/cefiro-labs/cefiro-gpu-manager
 #
 # ES  Primera vez en tu servidor, solo mirar: no cambia nada en el equipo.
 # EN  First time on your server, look only: it changes nothing on the machine.
-#       CEFIRO_GPU_MANAGER_READONLY=1 docker compose up -d --build
+#       CEFIRO_GPU_MANAGER_READONLY=1 docker compose up -d
 #
 # ES  Uso normal. La contraseña del primer arranque sale en el registro:
 # EN  Normal use. The first start prints the password in the log:
-#       docker compose up -d --build && docker compose logs cefiro-gpu-manager
+#       docker compose up -d && docker compose logs cefiro-gpu-manager
+#
+# ES  Actualizar. Para construirlo tú desde el código, "docker compose up -d --build".
+# EN  Update. To build it yourself from the code, "docker compose up -d --build".
+#       docker compose pull && docker compose up -d
 #
 # ES  Tiene que ejecutarse en el equipo donde está la tarjeta (Proxmox, Debian...),
 #     no dentro de un LXC. En TrueNAS usa deploy/truenas-compose.yaml.
@@ -20,7 +24,7 @@
 
 services:
   cefiro-gpu-manager:
-    image: cefiro-gpu-manager
+    image: ghcr.io/cefiro-labs/cefiro-gpu-manager:latest
     build: .
     container_name: cefiro-gpu-manager
 

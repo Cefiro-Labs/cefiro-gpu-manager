@@ -1,10 +1,11 @@
 #!/bin/sh
 # Installs Cefiro GPU Manager without Docker, as a systemd service.
 #
-# Build the files on any machine with Docker, copy them to the server and install:
+# Download cefiro-gpu-manager-VERSION-linux-amd64.tar.gz from the releases, and as root:
+#   tar -xzf cefiro-gpu-manager-*-linux-amd64.tar.gz
+#   cefiro-gpu-manager-*-linux-amd64/install.sh
+# To build those files instead:
 #   docker build --platform linux/amd64 --target native --output bin .
-#   scp -r bin root@server:cefiro-gpu-manager
-#   ssh root@server cefiro-gpu-manager/install.sh
 #
 # It only copies files and starts the service: it never touches the card.
 set -eu

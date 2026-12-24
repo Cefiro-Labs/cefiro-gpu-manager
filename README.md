@@ -9,6 +9,8 @@
   ·
   <a href="#install">Install</a>
   ·
+  <a href="https://github.com/Cefiro-Labs/cefiro-gpu-manager/releases/latest">Releases</a>
+  ·
   <a href="docs/manual.md">Manual</a>
   ·
   <a href="docs/manual.es.md">Manual en español</a>
@@ -54,11 +56,11 @@ others based on QEMU while they are running.
 On the machine that holds the card, with Docker 25 or later and Linux 6.17 or later to split it:
 
 ```bash
-git clone https://github.com/Cefiro-Labs/cefiro-gpu-manager.git
-cd cefiro-gpu-manager
-cp .env.example .env                       # read-only until you change it
-docker compose up -d --build
-docker compose logs cefiro-gpu-manager     # the first-start password is here
+mkdir cefiro-gpu-manager && cd cefiro-gpu-manager
+curl -fsSLO https://github.com/Cefiro-Labs/cefiro-gpu-manager/releases/latest/download/docker-compose.yml
+echo CEFIRO_GPU_MANAGER_READONLY=1 > .env     # read-only until you change it
+docker compose up -d
+docker compose logs cefiro-gpu-manager        # the first-start password is here
 ```
 
 Open `http://<host-ip>:8650`. When you want to make changes, set `CEFIRO_GPU_MANAGER_READONLY=0` in `.env` and run
@@ -66,13 +68,14 @@ Open `http://<host-ip>:8650`. When you want to make changes, set `CEFIRO_GPU_MAN
 
 **Whoever gets into this panel is root on your host**: the container is privileged. Don't expose it to the internet.
 
-There are other ways to install it [on TrueNAS](deploy/truenas-compose.yaml) and [without Docker](deploy/install.sh).
+There is a [compose file for TrueNAS](deploy/truenas-compose.yaml), and each
+[release](https://github.com/Cefiro-Labs/cefiro-gpu-manager/releases/latest) has an installer without Docker.
+[`.env.example`](.env.example) has the settings you can change.
 
 ### Try it without a card
 
 ```bash
-docker build -t cefiro-gpu-manager .
-docker run --rm -p 8650:8650 -e CEFIRO_GPU_MANAGER_DEMO=1 cefiro-gpu-manager
+docker run --rm -p 8650:8650 -e CEFIRO_GPU_MANAGER_DEMO=1 ghcr.io/cefiro-labs/cefiro-gpu-manager
 ```
 
 Everything is simulated: a golden B50 split among three machines, and a B60.
@@ -85,7 +88,8 @@ to do if the host doesn't boot. It is also [in Spanish](docs/manual.es.md).
 ## Building
 
 ```bash
-docker build -t cefiro-gpu-manager .       # the image
+docker compose up -d --build               # build it and run it
+docker build -t cefiro-gpu-manager .       # only the image
 docker/smoke.sh cefiro-gpu-manager         # check it
 docker run --rm -v "$PWD":/src -w /src golang:1.27-alpine go test ./...
 ```
@@ -96,8 +100,8 @@ design in [docs/DESIGN.md](docs/DESIGN.md).
 ## License
 
 Cefiro GPU Manager is distributed under the [Apache License 2.0](LICENSE). The image includes software under other
-licenses (Alpine Linux packages, Intel's igsc and MeTee, and 7-Zip); those of igsc, MeTee and 7-Zip are in
-`/usr/share/licenses`.
+licenses: Alpine Linux packages, Intel's igsc and MeTee, 7-Zip, Svelte and the Geist and IBM Plex fonts. Their texts are
+in `/usr/share/licenses`, except those of Alpine's packages.
 
 Not affiliated with Intel. The firmware belongs to Intel: it isn't in this repository or in the image, and is downloaded from
 Intel's servers or from LVFS.
