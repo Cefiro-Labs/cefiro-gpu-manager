@@ -38,14 +38,19 @@
     { ms: 16, name: () => t('Largos (16 ms)', 'Long (16 ms)'), why: () => t('Rinde algo más en cálculo', 'Computes a little faster') },
     { ms: 32, name: () => t('Muy largos (32 ms)', 'Very long (32 ms)') },
   ]
-  let pace = $state(16)
-  /** The turn most partitions have. */
-  function usual(c: SRIOVConfig): number {
-    const all = c.vfs.map((v) => v.quantumMs).filter((q) => q > 0)
-    const times = (q: number) => all.filter((x) => x === q).length
-    return all.toSorted((a, b) => times(b) - times(a) || a - b)[0] ?? 16
+  /**
+   * The normal turn of a split whose own is not known: the one that makes most of its turns a
+   * priority with a name. A partition with a long turn is one with a high priority, and must not
+   * become the normal of the rest.
+   */
+  function normal(c: SRIOVConfig): number {
+    const all = [...c.vfs.map((v) => v.quantumMs), c.hostQuantumMs].filter((q) => q > 0)
+    const known = paces.map((p) => p.ms)
+    const could = [...new Set([...known, ...all.flatMap((q) => levels.map((l) => q / l.x))])].filter(Number.isInteger)
+    const fit = (p: number) => [all.filter((q) => levels.some((l) => p * l.x === q)).length, all.filter((q) => q === p).length, known.includes(p) ? 1 : 0, -Math.abs(Math.log2(p / 16))]
+    return could.toSorted((a, b) => fit(b).map((x, i) => x - (fit(a)[i] ?? 0)).find((x) => x) ?? 0)[0] ?? 16
   }
-  const turns = $derived(levels.map((l) => ({ ms: pace * l.x, name: l.name })).filter((l) => l.ms >= 1))
+  const turns = $derived(levels.map((l) => ({ ms: pace * l.x, name: l.name })).filter((l) => Number.isInteger(l.ms)))
   function priority(ms: number): string {
     if (!g?.sriov.canSched) return t('La del driver', "The driver's")
     if (!ms) return t('Sin límite de turno', 'No turn limit')
@@ -55,33 +60,38 @@
     const f = ms / pace
     for (const v of draft.vfs) v.quantumMs = Math.max(1, Math.round((v.quantumMs || pace) * f))
     draft.hostQuantumMs = Math.max(1, Math.round((draft.hostQuantumMs || pace) * f))
-    pace = ms
+    draft.paceMs = ms
   }
   function start(c: SRIOVConfig, p?: Preset) {
-    draft = c
-    pace = usual(c)
+    draft = { ...c, paceMs: c.paceMs || normal(c) }
     preset = p
   }
 
-  let draft = $state<SRIOVConfig>({ vfs: [], hostQuantumMs: 16, hostTimeoutUs: 16000 })
+  let draft = $state<SRIOVConfig>({ vfs: [], hostQuantumMs: 16, hostTimeoutUs: 16000, paceMs: 16 })
+  /** What a normal turn lasts in this split. It is saved with it: the turns alone do not tell. */
+  const pace = $derived(draft.paceMs || 16)
   let advanced = $state(false)
   let preset = $state<Preset>()
 
+  const turnsOf = (c: SRIOVConfig) => [...c.vfs.map((v) => v.quantumMs), c.hostQuantumMs].join()
   function live(): SRIOVConfig {
-    if (!g) return { vfs: [], hostQuantumMs: 16, hostTimeoutUs: 16000 }
-    if (g.vfs.length)
-      return {
-        vfs: g.vfs.map((v) => ({
-          vramMib: v.vram >= 0 ? Math.round(v.vram / 2 ** 20) : (g.sriov.desired?.vfs[v.n - 1]?.vramMib ?? 0),
-          quantumMs: v.quantumMs,
-          timeoutUs: v.timeoutUs,
-          driver: v.driver === 'xe' ? 'xe' : v.driver ? 'vfio-pci' : 'none',
-          label: v.label,
-        })),
-        hostQuantumMs: g.sriov.pfQuantumMs,
-        hostTimeoutUs: g.sriov.pfTimeoutUs,
-      }
-    return structuredClone(g.sriov.desired ?? { vfs: [], hostQuantumMs: 16, hostTimeoutUs: 16000 })
+    const saved = g?.sriov.desired
+    if (!g?.vfs.length) {
+      const c = structuredClone(saved ?? { vfs: [], hostQuantumMs: 16, hostTimeoutUs: 16000 })
+      return { ...c, paceMs: c.paceMs || normal(c) }
+    }
+    const c: SRIOVConfig = {
+      vfs: g.vfs.map((v) => ({
+        vramMib: v.vram >= 0 ? Math.round(v.vram / 2 ** 20) : (saved?.vfs[v.n - 1]?.vramMib ?? 0),
+        quantumMs: v.quantumMs,
+        timeoutUs: v.timeoutUs,
+        driver: v.driver === 'xe' ? 'xe' : v.driver ? 'vfio-pci' : 'none',
+        label: v.label,
+      })),
+      hostQuantumMs: g.sriov.pfQuantumMs,
+      hostTimeoutUs: g.sriov.pfTimeoutUs,
+    }
+    return { ...c, paceMs: (saved && turnsOf(saved) === turnsOf(c) && saved.paceMs) || normal(c) }
   }
   const discard = follow({
     topic: () => `${bdf} ${app.applied('sriov.apply', bdf)} ${app.applied('sriov.disable', bdf)}`,

@@ -12,7 +12,6 @@ import (
 
 	"cefiro-gpu-manager/internal/config"
 	"cefiro-gpu-manager/internal/host"
-	"cefiro-gpu-manager/internal/i18n"
 	"cefiro-gpu-manager/internal/model"
 	"cefiro-gpu-manager/internal/pci"
 )
@@ -42,9 +41,6 @@ const (
 	restFor       = 45 * time.Second
 	idleEvery     = time.Minute
 	idleAlone     = 2 * time.Minute
-	pulseEvery    = 5 * time.Second
-	pulseHold     = 50 * time.Millisecond
-	refreshWait   = 15 * time.Second
 	cardListEvery = 3 * time.Second
 	// answerIn is how long a card may take to answer a reading.
 	answerIn = 5 * time.Second
@@ -78,7 +74,6 @@ type card struct {
 	gpu     *model.GPU
 	reading chan struct{}
 	reader  *reader
-	pulsed  time.Time
 
 	pace    pace
 	checked time.Time
@@ -411,48 +406,6 @@ func (c *Collector) History(bdf string, d time.Duration) *model.History {
 		return k.hist.query(now, d)
 	}
 	return newHistory().query(now, d)
-}
-
-// Refresh wakes the card for a moment so that its temperature sensor updates,
-// and reads it. It is the only thing here that wakes a card, and only a person
-// may ask for it: holding it awake all the time costs tens of watts.
-func (c *Collector) Refresh(ctx context.Context, bdf string) error {
-	c.list(c.now())
-	c.mu.Lock()
-	k := c.cards[bdf]
-	c.mu.Unlock()
-	if k == nil {
-		return i18n.Err("Esa tarjeta ya no está en el equipo.", "That card is no longer in the machine.")
-	}
-	if c.Skip != nil && c.Skip(bdf) {
-		return i18n.Err("Se está escribiendo el firmware de esta tarjeta. Espera a que termine.", "This card's firmware is being written. Wait for it to finish.")
-	}
-	if pci.Driver(c.h, bdf) != "xe" {
-		return i18n.Err("La tarjeta no está en manos del driver xe, así que el equipo no puede leer sus sensores. Si la usa una máquina virtual, míralos desde dentro de ella.",
-			"The card is not bound to the xe driver, so this machine cannot read its sensors. If a virtual machine uses it, look at them from inside.")
-	}
-	ctx, cancel := context.WithTimeout(ctx, refreshWait)
-	defer cancel()
-	select {
-	case k.reading <- struct{}{}:
-	case <-ctx.Done():
-		return i18n.Err("La tarjeta no contesta a la lectura anterior. Si sigue así, puede que haga falta reiniciar el equipo.",
-			"The card has not answered the previous reading. If this goes on, the machine may need a reboot.")
-	}
-	defer func() { <-k.reading }()
-	if !k.pulsed.IsZero() && c.now().Sub(k.pulsed) < pulseEvery {
-		return nil
-	}
-	if err := c.h.Pulse("/sys/kernel/debug/dri/"+bdf+"/forcewake_all", pulseHold); err != nil {
-		return i18n.Err("No se ha podido despertar la tarjeta para refrescar los sensores: el kernel no deja usar su interfaz de depuración (debugfs). Suele pasar con Secure Boot activado o si debugfs no está montado. (%s)",
-			"The card could not be woken to refresh its sensors: the kernel does not allow its debugging interface (debugfs). This is usual with Secure Boot on, or when debugfs is not mounted. (%s)", err.Error())
-	}
-	k.pulsed = c.now()
-	if k.reader != nil {
-		clear(k.reader.froze) // read anew: the same value is not an old one
-	}
-	c.visit(ctx, k, true)
-	return nil
 }
 
 // latchWatts is above what any of these cards draws at rest (5 to 15 W, some 21

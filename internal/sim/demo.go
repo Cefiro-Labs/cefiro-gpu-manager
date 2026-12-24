@@ -49,7 +49,7 @@ func GunnirB50(bus int) CardOptions {
 }
 
 // Platforms are the systems the demo can pass for.
-var Platforms = []model.Platform{model.Debian, model.Proxmox, model.TrueNAS, model.Unraid, model.Fedora, model.Arch}
+var Platforms = []model.Platform{model.Debian, model.Proxmox, model.TrueNAS, model.Unraid, model.Fedora, model.SUSE, model.Arch}
 
 // Demo is the machine of the demo mode: a host with a golden B50 split among three
 // guests and a B60 with nothing done to it yet.

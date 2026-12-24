@@ -2,6 +2,7 @@ package boot
 
 import (
 	"encoding/json"
+	"fmt"
 	"path"
 	"regexp"
 	"slices"
@@ -24,7 +25,7 @@ type conflict struct {
 	breaks []model.Mode
 
 	// How to set it aside: a kernel parameter to remove, a file to edit or
-	// delete, or a service to disable. None when choosing a mode already does it.
+	// delete, or a rival to stop. None when choosing a mode already does it.
 	param *param
 	patch func(string) string
 	drop  bool
@@ -583,10 +584,15 @@ func (m *machine) scripts(cmd string) []source {
 	return out
 }
 
-// rival is an enabled service of somebody else that creates partitions.
+// rival is a service of somebody else that creates partitions, or an init script of
+// TrueNAS, which is what plays that part there.
 type rival struct {
-	source        // the unit, with the scripts it runs
+	source        // the unit or the command, with the scripts it runs
+	name   string // how it is called on the page, and by the plans
 	line   string // the command that does it
+	// How it is told to run at boot, or not to: first the command, then in words.
+	start, stop host.Cmd
+	on, off     i18n.Text
 }
 
 // webUnit is the app itself, when it is installed without Docker.
@@ -596,26 +602,78 @@ var execLine = regexp.MustCompile(`(?m)^\s*Exec\w+\s*=.*$`)
 
 func (m *machine) readRivals() {
 	for _, p := range host.Glob(m.h, unitDir, "*.service") {
-		if name := path.Base(p); name == Unit || name == webUnit || !m.enabled(name) {
+		name := path.Base(p)
+		if name == Unit || name == webUnit {
 			continue
 		}
-		r := rival{source: source{p, strings.ReplaceAll(text(m.h, p), "\\\n", " ")}}
+		on := m.enabled(name)
+		if !on && !strings.HasPrefix(name, "arc-") {
+			continue
+		}
+		r := rival{source: source{p, strings.ReplaceAll(text(m.h, p), "\\\n", " ")}, name: name,
+			start: onHost("systemctl", "enable", name), stop: onHost("systemctl", "disable", name),
+			on: i18n.F("systemctl enable %s", "systemctl enable %s", name), off: i18n.F("con «systemctl disable %s»", "with \"systemctl disable %s\"", name)}
+		if !on {
+			m.idle = append(m.idle, r)
+			continue
+		}
 		if strings.Contains(plainLine(r.text), "sriov_numvfs") {
-			r.line = path.Base(p)
+			r.line = name
 		}
 		for _, l := range execLine.FindAllString(r.text, -1) {
-			all := l
-			for _, s := range m.scripts(l) {
-				all += "\n" + s.text
-			}
-			if r.text += "\n" + all; strings.Contains(all, "sriov_numvfs") {
-				r.line = strings.TrimSpace(l)
-			}
+			m.runs(&r, l)
 		}
 		if r.line != "" {
 			m.rivals = append(m.rivals, r)
 		}
 	}
+	for _, s := range m.nas.others {
+		does := s.Command
+		if s.Type == "SCRIPT" {
+			does = s.Script
+		}
+		if does == "" {
+			continue
+		}
+		name := fmt.Sprintf("TrueNAS Init Script %d", s.ID)
+		if files := m.scripts(does); len(files) > 0 {
+			name = path.Base(files[0].path) + " (" + name + ")"
+		}
+		set := func(on bool) host.Cmd {
+			return onHost("midclt", "call", "initshutdownscript.update", strconv.Itoa(s.ID), jsonText(map[string]any{"enabled": on}))
+		}
+		const where = "System → Advanced Settings → Init/Shutdown Scripts"
+		r := rival{source: source{path: name}, name: name, start: set(true), stop: set(false),
+			on: i18n.F("actívalo en «%s»", "enable it in \"%s\"", where), off: i18n.F("en «%s»", "in \"%s\"", where)}
+		if m.runs(&r, does); r.line == "" {
+			continue
+		}
+		if s.Enabled {
+			m.rivals = append(m.rivals, r)
+		} else {
+			m.idle = append(m.idle, r)
+		}
+	}
+}
+
+// runs adds a command to what a rival does, with the scripts that it calls.
+func (m *machine) runs(r *rival, command string) {
+	all := command
+	for _, s := range m.scripts(command) {
+		all += "\n" + s.text
+	}
+	if r.text += "\n" + all; strings.Contains(all, "sriov_numvfs") {
+		r.line = strings.TrimSpace(command)
+	}
+}
+
+// rival finds one by its name.
+func (m *machine) rival(name string) rival {
+	i := slices.IndexFunc(m.rivals, func(r rival) bool { return r.name == name })
+	if i < 0 {
+		return rival{name: name}
+	}
+	return m.rivals[i]
 }
 
 var comment = regexp.MustCompile(`(?m)(^|\s)#.*$`)
@@ -637,19 +695,19 @@ func (m *machine) splits(r rival, g *model.GPU) (yes, sure bool) {
 	return slices.ContainsFunc(strings.Split(runs, "\n"), func(l string) bool { return slices.Contains(writes(l), "sriov_numvfs") }), false
 }
 
-// unitConflicts finds other services that split the card, like the arc-sriov.service
+// unitConflicts finds the rivals that split the card, like the arc-sriov.service
 // that owners wrote before this app existed.
 func (m *machine) unitConflicts(g *model.GPU) []conflict {
 	var out []conflict
 	for _, r := range m.rivals {
-		name := path.Base(r.path)
+		name := r.name
 		switch yes, sure := m.splits(r, g); {
 		case !yes:
 			continue
 		case !sure:
-			out = append(out, conflict{Conflict: model.Conflict{File: r.path, Line: r.line, Explain: i18n.F(
-				"%s crea particiones al arrancar, pero no dice en qué tarjeta de una forma que yo pueda comprobar. No lo toco, porque podría ser de una tarjeta de red. Si es de esta, desactívalo a mano con «systemctl disable %s»: se estorbaría con lo que elijas aquí.",
-				"%s creates partitions at boot, but does not say on which card in a way that I can check. I leave it alone, because it could be for a network card. If it is for this one, disable it by hand with \"systemctl disable %s\": it would get in the way of what you choose here.", name, name)}})
+			out = append(out, conflict{Conflict: model.Conflict{File: r.path, Line: r.line, Explain: i18n.T(
+				name+" crea particiones al arrancar, pero no dice en qué tarjeta de una forma que yo pueda comprobar. No lo toco, porque podría ser de una tarjeta de red. Si es de esta, desactívalo a mano "+r.off.ES+": se estorbaría con lo que elijas aquí.",
+				name+" creates partitions at boot, but does not say on which card in a way that I can check. I leave it alone, because it could be for a network card. If it is for this one, disable it by hand "+r.off.EN+": it would get in the way of what you choose here.")}})
 			continue
 		}
 		out = append(out, conflict{Conflict: model.Conflict{File: r.path, Line: r.line, Explain: i18n.F(

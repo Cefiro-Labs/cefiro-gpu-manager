@@ -693,11 +693,3 @@ func (h *Host) VRAMUse(render string) (int64, int64, error) {
 	}
 	return 0, 0, errNoDev
 }
-
-// Pulse implements host.Sensors.
-func (h *Host) Pulse(p string, _ time.Duration) error {
-	if !h.Exists(p) {
-		return errNoDev
-	}
-	return nil
-}

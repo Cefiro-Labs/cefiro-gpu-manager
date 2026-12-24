@@ -1310,11 +1310,17 @@ ui('boot: a profile brings its options, and one plan has them all', 'boot', asyn
   await seen(p.getByText('Un plan'))
   assert.deepEqual(f.asked('POST', 'plans')[0].body, { kind: 'boot.mode', gpu: b50, mode: 'vfio', params: { 'pci=noats': true } })
   await p.keyboard.press('Escape')
-  // With a split it is only advised to who has seen the machine hang.
+  // With a split there is a single box, which says who should tick it.
   await p.locator('input[value=sriov]').check()
   await until(() => noats.isChecked(), false)
-  await p.locator('.does fieldset').getByRole('button', { name: 'Sí', exact: true }).click()
-  await until(() => noats.isChecked(), true)
+  const option = p.locator('.option').filter({ hasText: 'pci=noats' })
+  await seen(option.getByText('Evita que el host se cuelgue al usar la tarjeta en VM'))
+  await seen(option.getByText('Márcala solo si el equipo se ha colgado alguna vez'))
+  assert.equal(await p.locator('.does').getByRole('button', { name: /^(Sí|No)/ }).count(), 0)
+  await noats.check()
+  await p.locator('.does').getByRole('button', { name: 'Revisar y aplicar' }).click()
+  await until(() => f.asked('POST', 'plans').length, 2)
+  assert.deepEqual(f.asked('POST', 'plans')[1].body.params, { 'pci=noats': true })
 })
 
 ui('monitor: the log of the system has a tab, and every line can be explained', 'monitor', async (p) => {
@@ -1678,6 +1684,20 @@ const reading = (mode, more = {}) => ({ t: Date.now(), bdf: b50, mode, temps: []
 const updates = (loss) => firmware((w) => {
   w.presets = [{ ...w.presets[0], recommended: true, parts: w.presets[0].parts.map((q) => ({ ...q, status: q.component === 'fwdata' ? 'keep' : 'change', loss: x(q.component === 'fwcode' ? loss : '') })) }]
 })
+ui('downloads: looking again and again is never an error', 'downloads', async (p, f) => {
+  await p.evaluate(() => localStorage.setItem('token', 'x')) // only the demo does without
+  await p.reload()
+  const look = p.getByRole('button', { name: 'Mirar ahora' })
+  for (let n = 1; n <= 3; n++) {
+    await look.click()
+    await until(() => f.asked('POST', 'downloads/look').length, n)
+  }
+  assert.equal(await p.locator('.notice.danger').count(), 0)
+}, { setup: async (f) => {
+  const s = await f.demo('session')
+  f.answers['GET session'] = () => ({ ...s, simulated: false })
+}, login: true })
+
 ui('overview: updates that may take something away are not said to take nothing', 'overview', async (p) => {
   await seen(panel(p).getByText('3 actualizaciones', { exact: true }))
 }, updates('Con la nueva es posible el freno a 60 °C; con la tuya no se ha visto'))
@@ -1685,20 +1705,18 @@ ui('overview: updates that take nothing away say so', 'overview', async (p) => {
   await seen(panel(p).getByText('3 actualizaciones que no quitan nada', { exact: true }))
 }, updates(''))
 
-ui('monitor: a temperature that has frozen says so, also at rest', 'monitor', async (p, f) => {
+ui('monitor: a temperature that has frozen says so on its chart, and nothing is in the way', 'monitor', async (p, f) => {
   past(f, (h) => Object.assign(h.now, { 'temp.pkg': 62, 'temp.vram': 44 }))
-  const heat = chart(p, 'Temperaturas'), notice = p.getByText('La temperatura puede ser antigua')
+  const heat = chart(p, 'Temperaturas')
   const rest = (stale) => f.send('sample', reading('idle', { temps: [{ key: 'pkg', c: 62, stale }, { key: 'vram', c: 44 }] }))
   rest(true)
-  await seen(p.getByText('La tarjeta está en reposo'))
-  await seen(notice)
   await seen(heat.getByText('Puede ser antigua: GPU', { exact: true }))
   await until(() => heat.locator('.heads .old').innerText(), '62 °C')
+  assert.equal(await p.locator('.notice').count(), 0)
+  assert.equal(await p.getByRole('checkbox').count(), 0)
   rest(false)
-  await notice.waitFor({ state: 'detached' })
+  await until(() => heat.locator('.old').count(), 0)
   assert.equal(await heat.getByText('antigua').count(), 0)
-  assert.equal(await heat.locator('.old').count(), 0)
-  await seen(p.getByText('La tarjeta está en reposo'))
 })
 
 const figuresOf = (p) => panel(p).locator('.figures > div > dd:not(.ref)').allInnerTexts()
@@ -1719,7 +1737,6 @@ ui('a card that cannot be read shows no figures, and says why', 'overview', asyn
   await p.goto(`${f.url}/#/monitor`)
   await seen(why)
   await seen(p.getByText('Mientras se escribe el firmware no apagues ni reinicies el host.'))
-  assert.equal(await p.getByRole('button', { name: 'Refrescar sensores' }).count(), 0)
   assert.equal(await chart(p, 'Temperaturas').locator('.heads strong').first().innerText(), '–')
 })
 
@@ -1954,6 +1971,50 @@ ui('partitions: a split that is not saved can be saved as it is', 'partitions', 
   await until(() => applying(p).innerText(), 'Guardar este reparto')
   assert.deepEqual((await asked(p, f, applying(p))).sriov.vfs.length, 3)
 })
+const chosen = (p) => p.locator('table.vfs select').evaluateAll((l) => l.filter((x) => /Prioridad/.test(x.ariaLabel)).map((x) => x.selectedOptions[0].text))
+/** The card with the turns of a split, saved or not. */
+const turned = (s, c, saved = c) => {
+  const [g] = s.gpus
+  g.vfs.forEach((v, i) => (v.quantumMs = c.vfs[i].quantumMs))
+  g.sriov.pfQuantumMs = c.hostQuantumMs
+  g.sriov.desired = saved
+}
+ui('partitions: the priorities chosen are still there after applying them', 'partitions', async (p, f) => {
+  await until(() => count(p), '3')
+  await p.locator('summary').getByText('Ajuste fino de los turnos').click()
+  await p.getByLabel('Cuánto dura un turno normal').selectOption('16')
+  const want = ['Máxima', 'Máxima', 'Mínima', 'Mínima']
+  for (const [i, name] of want.entries()) await p.getByLabel(i < 3 ? `Prioridad de la partición ${i + 1}` : 'Prioridad del host').selectOption({ label: name })
+  let c
+  await apply(p, f, review(p), (s) => turned(s, (c = structuredClone(f.asked('POST', 'plans')[0].body.sriov))))
+  assert.deepEqual([c.paceMs, c.hostQuantumMs, ...c.vfs.map((v) => v.quantumMs)], [16, 4, 64, 64, 4])
+  await p.keyboard.press('Escape')
+  await seen(p.getByText('Ya está así'))
+  assert.deepEqual(await chosen(p), want)
+  assert.equal(await p.getByLabel('Cuánto dura un turno normal').inputValue(), '16')
+  // Also after coming back to the page.
+  await p.reload()
+  await until(() => chosen(p), want)
+  // A longer normal turn takes all of them along.
+  await p.locator('summary').getByText('Ajuste fino de los turnos').click()
+  await p.getByLabel('Cuánto dura un turno normal').selectOption('32')
+  await until(() => chosen(p), want)
+}, { setup: savedSplit() })
+for (const [name, turns, want] of [
+  ['one that a script has favoured', [128, 32, 32, 32], ['Máxima', 'Normal', 'Normal', 'Normal']],
+  ['all above the host', [512, 512, 512, 32], ['Máxima', 'Máxima', 'Máxima', 'Mínima']],
+  ['all the same', [16, 16, 16, 16], ['Normal', 'Normal', 'Normal', 'Normal']],
+  ['one without a limit', [0, 16, 16, 8], ['Sin límite de turno', 'Normal', 'Normal', 'Baja']],
+  ['one that is not a priority with a name', [21, 16, 16, 16], ['Alta (21 ms)', 'Normal', 'Normal', 'Normal']],
+])
+  ui(`partitions: turns whose normal one nobody has said: ${name}`, 'partitions', async (p, f) => {
+    await until(() => chosen(p), want)
+    assert.equal(await discard(p).count(), 0)
+  }, { setup: (f) => {
+    savedSplit()(f)
+    const c = { vfs: turns.slice(0, 3).map((quantumMs) => ({ quantumMs })), hostQuantumMs: turns[3] }
+    turned(f.state, c, null)
+  } })
 const one = (d) => (d.vfs.length = 1)
 for (const [name, more] of [
   ['chosen for a boot that will not come', { other: true, drift: [] }],

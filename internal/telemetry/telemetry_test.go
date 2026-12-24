@@ -4,13 +4,11 @@ import (
 	"context"
 	"errors"
 	"io"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"cefiro-gpu-manager/internal/config"
-	"cefiro-gpu-manager/internal/i18n"
 	"cefiro-gpu-manager/internal/model"
 	"cefiro-gpu-manager/internal/pci"
 	"cefiro-gpu-manager/internal/sim"
@@ -267,11 +265,6 @@ func TestHungCardDoesNotStopTheOther(t *testing.T) {
 			}
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
-	if err := b.c.Refresh(ctx, "0000:43:00.0"); err == nil {
-		t.Error("the hung card was refreshed")
-	}
 	close(release)
 }
 
@@ -392,44 +385,6 @@ func TestSubscribe(t *testing.T) {
 	b.run(2 * time.Minute) // far more than the channel holds
 	if len(ch) != cap(ch) {
 		t.Errorf("%d samples waiting", len(ch))
-	}
-}
-
-func TestRefresh(t *testing.T) {
-	b := newBench(t, "7.2", sim.GoldenB50)
-	b.sweep()
-	b.temp("pkg", 38)
-	ctx := context.Background()
-	if err := b.c.Refresh(ctx, b50); err != nil {
-		t.Fatal(err)
-	}
-	if b.last().Temps[0].C != 38 || !slices.Equal(b.pulse, []string{"/sys/kernel/debug/dri/" + b50 + "/forcewake_all"}) {
-		t.Errorf("%v %v", b.last().Temps, b.pulse)
-	}
-	if err := b.c.Refresh(ctx, b50); err != nil || len(b.pulse) != 1 {
-		t.Errorf("a second click woke the card again: %v %v", err, b.pulse)
-	}
-
-	// The same value read again is not an old one.
-	b.temp("pkg", 62)
-	b.run(5 * time.Minute)
-	if !temp(b.last(), "pkg").Stale {
-		t.Fatalf("%+v", b.last().Temps)
-	}
-	if err := b.c.Refresh(ctx, b50); err != nil || temp(b.last(), "pkg").Stale || len(b.pulse) != 2 {
-		t.Errorf("%v %+v %v", err, b.last().Temps, b.pulse)
-	}
-	if b.run(4 * time.Minute); !temp(b.last(), "pkg").Stale {
-		t.Error("it has not moved since, and nobody says so")
-	}
-
-	b.step(time.Minute)
-	b.Drop("/sys/kernel/debug")
-	for _, bdf := range []string{b50, "0000:99:00.0", "../../etc"} {
-		err := b.c.Refresh(ctx, bdf)
-		if text := i18n.FromError(err); err == nil || text.ES == "" || text.ES == text.EN {
-			t.Errorf("%s: %v", bdf, err)
-		}
 	}
 }
 

@@ -32,7 +32,6 @@ type bench struct {
 	hang  func(p string)
 	fail  map[string]error // by the end of the path
 	perf  func(configs []uint64) ([]uint64, error)
-	pulse []string
 
 	busy               bool
 	watts, pkgPerWatt  float64
@@ -60,11 +59,6 @@ func (b *bench) PerfDelta(_ context.Context, _ string, configs []uint64, _ time.
 		return nil, errors.New("no counters")
 	}
 	return b.perf(configs)
-}
-
-func (b *bench) Pulse(p string, d time.Duration) error {
-	b.pulse = append(b.pulse, p)
-	return b.Host.Pulse(p, d)
 }
 
 func (b *bench) now() time.Time { b.mu.Lock(); defer b.mu.Unlock(); return b.clock }

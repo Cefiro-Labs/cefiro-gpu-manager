@@ -66,8 +66,9 @@ const esp = "/.esp"
 var tools = map[model.Platform][]string{
 	model.Proxmox: {"/usr/bin/pveversion", "/usr/bin/systemctl", "/usr/sbin/update-initramfs", "/usr/sbin/mkinitramfs", "/usr/bin/lsinitramfs", "/usr/sbin/update-grub", "/usr/sbin/proxmox-boot-tool", "/usr/sbin/modprobe", "/usr/bin/apt-cache"},
 	model.Debian:  {"/usr/bin/systemctl", "/usr/sbin/update-initramfs", "/usr/sbin/mkinitramfs", "/usr/bin/lsinitramfs", "/usr/sbin/update-grub", "/usr/sbin/modprobe", "/usr/bin/apt-cache"},
-	model.Fedora:  {"/usr/bin/systemctl", "/usr/bin/dracut", "/usr/bin/lsinitrd", "/usr/sbin/grubby", "/usr/sbin/restorecon", "/usr/sbin/modprobe"},
-	model.Arch:    {"/usr/bin/systemctl", "/usr/bin/mkinitcpio", "/usr/bin/lsinitcpio", "/usr/bin/modprobe"},
+	model.Fedora:  {"/usr/bin/systemctl", "/usr/bin/dracut", "/usr/bin/lsinitrd", "/usr/sbin/grubby", "/usr/sbin/restorecon", "/usr/sbin/modprobe", "/usr/bin/rpm", "/usr/bin/dnf"},
+	model.SUSE:    {"/usr/bin/systemctl", "/usr/bin/dracut", "/usr/bin/lsinitrd", "/usr/sbin/grub2-mkconfig", "/usr/sbin/modprobe", "/usr/bin/rpm", "/usr/bin/zypper"},
+	model.Arch:    {"/usr/bin/systemctl", "/usr/bin/mkinitcpio", "/usr/bin/lsinitcpio", "/usr/bin/modprobe", "/usr/bin/pacman"},
 	model.TrueNAS: {"/usr/bin/systemctl", "/usr/bin/midclt", "/usr/sbin/update-initramfs", "/usr/sbin/mkinitramfs", "/usr/bin/lsinitramfs", "/usr/sbin/modprobe"},
 	model.Unraid:  {"/usr/sbin/modprobe"},
 }
@@ -76,6 +77,7 @@ var osRelease = map[model.Platform]string{
 	model.Proxmox: "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nID=debian\n",
 	model.Debian:  "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nID=debian\n",
 	model.Fedora:  "PRETTY_NAME=\"Fedora Linux 44 (Server Edition)\"\nID=fedora\n",
+	model.SUSE:    "PRETTY_NAME=\"openSUSE Tumbleweed\"\nID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n",
 	model.Arch:    "PRETTY_NAME=\"Arch Linux\"\nID=arch\n",
 	model.TrueNAS: "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nID=debian\n",
 	model.Unraid:  "PRETTY_NAME=\"Unraid OS 7.3 x86_64\"\nID=unraid-os\nID_LIKE=slackware\n",
@@ -132,6 +134,10 @@ func (h *Host) install() {
 			h.Set("/boot/loader/entries/4f5e-"+r+".conf", "title Fedora Linux ("+r+") 44\nversion "+r+"\nlinux /vmlinuz-"+r+"\ninitrd /initramfs-"+r+".img\noptions "+line+"\n")
 		}
 		h.Set("/etc/default/grub", "GRUB_CMDLINE_LINUX=\"rhgb quiet\"\nGRUB_ENABLE_BLSCFG=true\n")
+		h.must("dracut", "-f", "--regenerate-all")
+	case model.SUSE:
+		h.Set("/etc/default/grub", "GRUB_DEFAULT=saved\nGRUB_CMDLINE_LINUX=\"\"\nGRUB_CMDLINE_LINUX_DEFAULT=\""+join("splash=silent quiet", extra)+"\"\n")
+		h.must("grub2-mkconfig", "-o", grub2)
 		h.must("dracut", "-f", "--regenerate-all")
 	case model.Arch:
 		h.Set("/boot/loader/entries/arch.conf", "title Arch Linux\nlinux /vmlinuz-linux\ninitrd /initramfs-linux.img\noptions "+join("root=UUID=0a1b-2c3d rw", extra)+"\n")
@@ -200,8 +206,10 @@ func (h *Host) ArcService() {
 func (h *Host) commands() {
 	for name, f := range map[string]func(args []string) (host.Result, error){
 		"systemctl": h.systemctl, "update-initramfs": h.updateInitramfs, "lsinitramfs": h.listImage,
-		"update-grub": h.updateGrub, "proxmox-boot-tool": h.bootTool, "dracut": h.dracut, "lsinitrd": h.listImage,
+		"update-grub":    func([]string) (host.Result, error) { return h.updateGrub("/boot/grub/grub.cfg") },
+		"grub2-mkconfig": func(args []string) (host.Result, error) { return h.updateGrub(args[len(args)-1]) }, "proxmox-boot-tool": h.bootTool, "dracut": h.dracut, "lsinitrd": h.listImage,
 		"mkinitcpio": h.mkinitcpio, "lsinitcpio": h.listImage, "grubby": h.grubby, "midclt": h.midclt, "apt-cache": h.aptCache,
+		"rpm": h.rpm, "dnf": h.dnf, "zypper": h.zypper, "pacman": h.pacman,
 		"modprobe":   func([]string) (host.Result, error) { return OK("") },
 		"restorecon": func([]string) (host.Result, error) { return OK("") },
 	} {
@@ -359,6 +367,73 @@ func (h *Host) aptCache(args []string) (host.Result, error) {
 	return OK(out.String())
 }
 
+// packages are, on the systems without apt, those that the cards depend on: what is installed
+// and what there is. As with apt, the files that xe loads have a newer one.
+func (h *Host) packages() map[string][2]string {
+	kernel := h.Opt.Kernel + ".5-1"
+	switch h.Opt.Platform {
+	case model.Fedora:
+		return map[string][2]string{"intel-gpu-firmware": {"20261019-1.fc44", "20261117-1.fc44"}, "linux-firmware": {"20261019-1.fc44", "20261019-1.fc44"}, "kernel-core": {kernel, kernel}}
+	case model.SUSE:
+		return map[string][2]string{"kernel-firmware-i915": {"20261019-1.1", "20261117-1.1"}, "kernel-default": {kernel, kernel}}
+	}
+	return map[string][2]string{"linux-firmware-intel": {"20261019-1", "20261117-1"}, "linux": {kernel, kernel}}
+}
+
+// installed answers "rpm -q --qf FORMAT NAME..." and "pacman -Q NAME...".
+func (h *Host) installed(names []string) (host.Result, error) {
+	var r host.Result
+	for _, n := range names {
+		if v, ok := h.packages()[n]; ok {
+			r.Stdout += n + " " + v[0] + "\n"
+		} else {
+			r.Stderr += "package " + n + " is not installed\n"
+			r.Code = 1
+		}
+	}
+	return r, nil
+}
+
+func (h *Host) rpm(args []string) (host.Result, error) { return h.installed(args[3:]) }
+
+// dnf answers "dnf -q -C check-update NAME...".
+func (h *Host) dnf(args []string) (host.Result, error) {
+	var r host.Result
+	for _, n := range args[3:] {
+		if v := h.packages()[n]; v[0] != v[1] {
+			r.Stdout += fmt.Sprintf("%-40s %-28s updates\n", n+".noarch", v[1])
+			r.Code = 100
+		}
+	}
+	return r, nil
+}
+
+// zypper answers "zypper --xmlout list-updates".
+func (h *Host) zypper([]string) (host.Result, error) {
+	out := "<?xml version='1.0'?>\n<stream>\n<update-status version=\"0.6\">\n<update-list>\n"
+	for n, v := range h.packages() {
+		if v[0] != v[1] {
+			out += fmt.Sprintf("<update kind=\"package\" name=%q edition=%q arch=\"noarch\" edition-old=%q ><summary>Files</summary></update>\n", n, v[1], v[0])
+		}
+	}
+	return OK(out + "</update-list>\n</update-status>\n</stream>\n")
+}
+
+// pacman answers "pacman -Q NAME..." and "pacman -Qu NAME...".
+func (h *Host) pacman(args []string) (host.Result, error) {
+	if args[0] == "-Q" {
+		return h.installed(args[1:])
+	}
+	r := host.Result{Code: 1}
+	for _, n := range args[1:] {
+		if v := h.packages()[n]; v[0] != v[1] {
+			r.Stdout += n + " " + v[0] + " -> " + v[1] + "\n"
+			r.Code = 0
+		}
+	}
+	return r, nil
+}
+
 // image is an initramfs: its files and what they hold.
 type image map[string]string
 
@@ -484,8 +559,11 @@ func (h *Host) dracut([]string) (host.Result, error) {
 			}
 		}
 		name := "/boot/initramfs-" + rel + ".img"
-		if h.Opt.Platform == model.Debian {
+		switch h.Opt.Platform {
+		case model.Debian:
 			name = "/boot/initrd.img-" + rel
+		case model.SUSE:
+			name = "/boot/initrd-" + rel
 		}
 		h.save(name, i)
 	}
@@ -581,7 +659,10 @@ func shell(text string, vars map[string]string) error {
 	return nil
 }
 
-func (h *Host) updateGrub([]string) (host.Result, error) {
+// grub2 is the menu of GRUB where the package is called that.
+const grub2 = "/boot/grub2/grub.cfg"
+
+func (h *Host) updateGrub(menu string) (host.Result, error) {
 	vars := map[string]string{}
 	for _, p := range append([]string{"/etc/default/grub"}, host.Glob(h, "/etc/default/grub.d", "*.cfg")...) {
 		if err := shell(h.text(p), vars); err != nil {
@@ -594,7 +675,7 @@ func (h *Host) updateGrub([]string) (host.Result, error) {
 	for _, r := range []string{h.Release(), oldRelease} {
 		fmt.Fprintf(&b, "menuentry 'GNU/Linux, with Linux %s' {\n\tlinux\t/boot/vmlinuz-%s root=/dev/mapper/pve-root ro  %s\n\tinitrd\t/boot/initrd.img-%s\n}\n", r, r, line, r)
 	}
-	h.Set("/boot/grub/grub.cfg", b.String())
+	h.Set(menu, b.String())
 	return host.Result{Stderr: "Generating grub configuration file ...\ndone\n"}, nil
 }
 
@@ -804,7 +885,7 @@ func (h *Host) bootLine() string {
 	case h.Opt.Platform == model.Fedora:
 		return "BOOT_IMAGE=(hd0,gpt2)/vmlinuz-" + rel + " " + option("/boot/loader/entries/4f5e-"+rel+".conf")
 	}
-	for _, w := range words(h.text("/boot/grub/grub.cfg")) {
+	for _, w := range words(h.text("/boot/grub/grub.cfg") + h.text(grub2)) {
 		if w[0] == "linux" {
 			return "BOOT_IMAGE=" + strings.Join(w[1:], " ")
 		}
@@ -815,7 +896,7 @@ func (h *Host) bootLine() string {
 // bootImage is the initramfs that the next start loads.
 func (h *Host) bootImage() image {
 	rel := h.Release()
-	for _, p := range []string{esp + "/EFI/proxmox/" + rel + "/initrd.img-" + rel, "/boot/initrd.img-" + rel, "/boot/initramfs-" + rel + ".img", "/boot/initramfs-linux.img"} {
+	for _, p := range []string{esp + "/EFI/proxmox/" + rel + "/initrd.img-" + rel, "/boot/initrd.img-" + rel, "/boot/initramfs-" + rel + ".img", "/boot/initrd-" + rel, "/boot/initramfs-linux.img"} {
 		if h.Exists(p) {
 			return h.load(p)
 		}

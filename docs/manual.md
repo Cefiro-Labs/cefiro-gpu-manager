@@ -28,8 +28,9 @@ if none is published, it says so.
 
 Every change is shown before it happens: what changes, what is lost, the exact commands and how to undo it.
 
-> **Status:** tested against a simulated card and against Intel's real firmware images. **Not yet tested on a real
-> card.** Start in read-only mode, and copy the card's memory before writing firmware.
+> **Status:** monitoring and partitions have been tested with a real B50 on TrueNAS. **Writing firmware has not yet:** only
+> against a simulated card and with Intel's real images. Start in read-only mode, and copy the card's memory before writing
+> firmware.
 
 ## Try it without a card
 
@@ -38,11 +39,12 @@ docker run --rm -p 8650:8650 -e CEFIRO_GPU_MANAGER_DEMO=1 ghcr.io/cefiro-labs/ce
 ```
 
 Open <http://localhost:8650>. It is a simulated host with a golden B50 split among three machines and a B60. To see it as on
-your system, replace the `1` with `proxmox`, `truenas`, `unraid`, `debian`, `fedora` or `arch`.
+your system, replace the `1` with `proxmox`, `truenas`, `unraid`, `debian`, `fedora`, `suse` or `arch`.
 
 ## Install it
 
-You need Linux 6.17 or later to split the card (7.1 or later is the most comfortable).
+You need Linux 6.17 or later to split the card (7.1 or later is the most comfortable). Red Hat and the systems derived from it
+keep an older number and add newer drivers to it: Cefiro looks at what your kernel brings, not only at its number.
 
 ```sh
 curl -fsSLO https://github.com/Cefiro-Labs/cefiro-gpu-manager/releases/latest/download/docker-compose.yml
@@ -65,6 +67,19 @@ drivers, write to `/sys` and run the system's tools. Do not expose it to the int
 
 On TrueNAS use [`deploy/truenas-compose.yaml`](../deploy/truenas-compose.yaml). To install it without Docker, download the
 `linux-amd64` file of the [latest release](https://github.com/Cefiro-Labs/cefiro-gpu-manager/releases/latest) and run its `install.sh`.
+
+Cefiro recognises the system and uses its own tools:
+
+| System | How it changes the boot | Who it asks for a newer kernel or files |
+|---|---|---|
+| Proxmox VE, Debian, Ubuntu | GRUB or systemd-boot, with initramfs-tools or dracut | apt |
+| Fedora, Red Hat, AlmaLinux, Rocky, CentOS Stream | grubby and dracut | dnf |
+| openSUSE, SUSE Linux Enterprise | GRUB and dracut. Not yet with the entries of `sdbootutil` | zypper |
+| Arch and derivatives | GRUB or systemd-boot, with mkinitcpio or dracut | pacman |
+| TrueNAS, Unraid | The settings of the system itself | Nobody: they come with the system |
+
+On systems that are updated whole, such as Fedora CoreOS, Silverblue or openSUSE MicroOS, it cannot change the boot yet. Its
+page says so, and everything else works.
 
 | Variable | What for |
 |---|---|

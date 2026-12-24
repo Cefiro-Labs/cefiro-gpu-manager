@@ -52,6 +52,8 @@ func Detect(h host.Host) (model.Platform, string) {
 		return model.Debian, name
 	case is("fedora", "rhel", "centos"):
 		return model.Fedora, name
+	case is("suse", "opensuse", "sles", "opensuse-leap", "opensuse-tumbleweed"):
+		return model.SUSE, name
 	case is("arch"):
 		return model.Arch, name
 	}
@@ -139,7 +141,13 @@ var firstKernel = map[string][2]int{
 func TooOld(h host.Host, device string) (major, minor int, old bool) {
 	first, known := firstKernel[device]
 	r, enough := Kernel(h, first[0], first[1])
-	return first[0], first[1], known && !enough && release.MatchString(r)
+	return first[0], first[1], known && !enough && release.MatchString(r) && !knows(h, r, device)
+}
+
+// knows reports whether the xe of a kernel says that it takes a card. Some systems, like
+// Red Hat's, keep the number of an old Linux and put newer drivers in it.
+func knows(h host.Host, release, device string) bool {
+	return regexp.MustCompile(`(?mi)^alias pci:v00008086d0000` + device + `\S* xe$`).MatchString(text(h, "/lib/modules/"+strings.TrimSpace(release)+"/modules.alias"))
 }
 
 // Older explains that the running kernel is older than a card and what to do about it.
@@ -169,6 +177,9 @@ func NewerKernel(h host.Host, major, minor int) (how, why i18n.Text, commands []
 	usual := func(system string, l ...string) {
 		how = i18n.F("En %s llega con las actualizaciones normales. Después, reinicia.", "On %s it comes with the normal updates. Reboot afterwards.", system)
 		commands = l
+	}
+	if Fixed(h) {
+		p = model.OtherOS // the commands of the others do not work there
 	}
 	f := text(h, "/etc/os-release")
 	switch p {
@@ -200,6 +211,9 @@ func NewerKernel(h host.Host, major, minor int) (how, why i18n.Text, commands []
 		case strings.Contains(name, "Ubuntu 24.04"):
 			has = [2]int{7, 0}
 			how, commands = i18n.T("En Ubuntu 24.04 hay uno más nuevo aparte. Después, reinicia.", "Ubuntu 24.04 has a newer one apart. Reboot afterwards."), []string{"apt update", "apt install --install-recommends linux-generic-hwe-24.04"}
+		case strings.Contains(name, "Ubuntu 26.04"):
+			has = [2]int{7, 0}
+			usual("Ubuntu 26.04", "apt update", "apt install linux-generic")
 		case strings.Contains(f, "VERSION_CODENAME=trixie"):
 			how, commands = i18n.T("En Debian 13 está en «trixie-backports», un repositorio que hay que añadir antes, junto con los archivos que el kernel carga en la tarjeta. Después, reinicia.",
 				"On Debian 13 it is in \"trixie-backports\", a repository that has to be added first, along with the files that the kernel loads into the card. Reboot afterwards."),
@@ -208,7 +222,24 @@ func NewerKernel(h host.Host, major, minor int) (how, why i18n.Text, commands []
 	case model.Fedora:
 		if strings.Contains(name, "Fedora") {
 			usual("Fedora", "dnf upgrade --refresh")
+			break
 		}
+		// They keep the number of an old Linux, and put the drivers of newer ones in it.
+		how = i18n.T("Red Hat y los sistemas derivados conservan el número de un Linux antiguo y le añaden drivers nuevos. En diciembre de 2026, las versiones 9.9 y 10.3 ya conocían la B50, la B60, la B65 y la B70. Actualiza el sistema y reinicia: Cefiro mira lo que trae tu kernel, no solo su número.",
+			"Red Hat and the systems derived from it keep the number of an old Linux and add newer drivers to it. In December 2026, versions 9.9 and 10.3 already knew the B50, the B60, the B65 and the B70. Update the system and reboot: Cefiro looks at what your kernel brings, not only at its number.")
+		commands = []string{"dnf upgrade --refresh"}
+		has = [2]int{6, 17} // what the cards take
+	case model.SUSE:
+		if Rolling(h) {
+			usual("openSUSE", "zypper refresh", "zypper dup")
+			break
+		}
+		if major == 6 && minor <= 12 {
+			how = i18n.T("Hace falta la versión 16 de tu sistema, que trae Linux 6.12.", "It takes version 16 of your system, which brings Linux 6.12.")
+			break
+		}
+		return i18n.T("openSUSE Leap 16 y SUSE Linux Enterprise 16 se quedan en Linux 6.12. El repositorio «Kernel:stable:Backport» de openSUSE tiene uno más nuevo, pero sin el soporte normal del sistema. openSUSE Tumbleweed sí lo trae.",
+			"openSUSE Leap 16 and SUSE Linux Enterprise 16 stay on Linux 6.12. The \"Kernel:stable:Backport\" repository of openSUSE has a newer one, but without the normal support of the system. openSUSE Tumbleweed does bring it."), why, nil
 	case model.Arch:
 		if !strings.Contains(name, "Manjaro") { // which has its own tool for it
 			usual("Arch", "pacman -Syu")

@@ -240,16 +240,14 @@ func TestOnceADay(t *testing.T) {
 		t.Errorf("off: %s", got)
 	}
 	// Somebody asks for it.
-	if err := x.w.Look(); err == nil {
-		t.Error("twice in a minute")
-	}
-	x.w.edit(func(m *memory) { m.LVFS.Tried = time.Now().Add(-time.Hour) })
-	if err := x.w.Look(); err != nil {
-		t.Error(err)
-	}
-	x.turn()
-	if got := x.requests(); got != "firmware.xml.zst.jcat" {
-		t.Errorf("by hand: %s", got)
+	for range 2 { // as often as they like
+		if err := x.w.Look(); err != nil {
+			t.Error(err)
+		}
+		x.turn()
+		if got := x.requests(); got != "firmware.xml.zst.jcat" {
+			t.Errorf("by hand: %s", got)
+		}
 	}
 }
 

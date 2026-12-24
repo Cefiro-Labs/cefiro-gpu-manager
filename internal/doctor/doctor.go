@@ -337,6 +337,10 @@ func (e *env) without(p string) i18n.Text {
 		return F("Quita «%s» en la página Arranque y reinicia.", "Remove \"%s\" on the Boot page and restart.", p)
 	case e.h.Exists("/run/ostree-booted"):
 		return F("Ejecuta «rpm-ostree kargs --delete=%s» y reinicia.", "Run \"rpm-ostree kargs --delete=%s\" and restart.", p)
+	case e.st.Host.Platform == model.SUSE && host.HasCommand(e.h, "transactional-update"):
+		return F("Quita «%s» de /etc/default/grub, ejecuta «transactional-update grub.cfg» y reinicia.", "Remove \"%s\" from /etc/default/grub, run \"transactional-update grub.cfg\" and restart.", p)
+	case e.st.Host.Platform == model.SUSE && host.HasCommand(e.h, "sdbootutil"):
+		return F("Quita «%s» de /etc/kernel/cmdline, ejecuta «sdbootutil update-all-entries» y reinicia.", "Remove \"%s\" from /etc/kernel/cmdline, run \"sdbootutil update-all-entries\" and restart.", p)
 	case b.Bootloader == "grub":
 		return F("Quita «%s» de /etc/default/grub o de /etc/default/grub.d/, ejecuta «update-grub» o «grub2-mkconfig», el que tenga tu sistema, y reinicia.",
 			"Remove \"%s\" from /etc/default/grub or /etc/default/grub.d/, run \"update-grub\" or \"grub2-mkconfig\", whichever your system has, and restart.", p)
@@ -351,6 +355,10 @@ func (e *env) with(p string) i18n.Text {
 		return F("Añade «%s» en la página Arranque y reinicia.", "Add \"%s\" on the Boot page and restart.", p)
 	case e.h.Exists("/run/ostree-booted"):
 		return F("Ejecuta «rpm-ostree kargs --append=%s» y reinicia.", "Run \"rpm-ostree kargs --append=%s\" and restart.", p)
+	case e.st.Host.Platform == model.SUSE && host.HasCommand(e.h, "transactional-update"):
+		return F("Añade «%s» a la línea de /etc/default/grub, ejecuta «transactional-update grub.cfg» y reinicia.", "Add \"%s\" to the line in /etc/default/grub, run \"transactional-update grub.cfg\" and restart.", p)
+	case e.st.Host.Platform == model.SUSE && host.HasCommand(e.h, "sdbootutil"):
+		return F("Añade «%s» a la línea de /etc/kernel/cmdline, ejecuta «sdbootutil update-all-entries» y reinicia.", "Add \"%s\" to the line in /etc/kernel/cmdline, run \"sdbootutil update-all-entries\" and restart.", p)
 	case b.Bootloader == "grub":
 		return F("Añade «%s» a GRUB_CMDLINE_LINUX en /etc/default/grub, ejecuta «update-grub» o «grub2-mkconfig», el que tenga tu sistema, y reinicia.",
 			"Add \"%s\" to GRUB_CMDLINE_LINUX in /etc/default/grub, run \"update-grub\" or \"grub2-mkconfig\", whichever your system has, and restart.", p)

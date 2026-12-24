@@ -14,6 +14,7 @@ import (
 	"cefiro-gpu-manager/internal/i18n"
 	"cefiro-gpu-manager/internal/model"
 	"cefiro-gpu-manager/internal/pci"
+	"cefiro-gpu-manager/internal/platform"
 )
 
 // Unit is the systemd service that prepares the cards before the guests start.
@@ -42,7 +43,8 @@ type machine struct {
 	held   []entry
 	nas    nasState
 	svc    service
-	rivals []rival
+	rivals []rival // those that run at boot
+	idle   []rival // those that no longer do
 	hooks  []hook
 	rcRuns bool // the start-up script runs at boot
 	seen   Seen
@@ -66,16 +68,20 @@ type service struct {
 
 // nasState is what TrueNAS's middleware keeps.
 type nasState struct {
-	Options  string   `json:"kernel_extra_options"`
-	Isolated []string `json:"isolated_gpu_pci_ids"`
-	script   *nasScript
+	Options  string     `json:"kernel_extra_options"`
+	Isolated []string   `json:"isolated_gpu_pci_ids"`
+	script   *nasScript // ours
+	others   []nasScript
 	err      error
 }
 
 // nasScript is one of TrueNAS's init scripts.
 type nasScript struct {
 	ID      int    `json:"id"`
+	Type    string `json:"type"` // COMMAND or SCRIPT
 	Command string `json:"command"`
+	Script  string `json:"script"` // the file, when it is one
+	When    string `json:"when"`
 	Comment string `json:"comment"`
 	Enabled bool   `json:"enabled"`
 }
@@ -131,9 +137,12 @@ func (m *machine) readScript() {
 	if m.nas.err = m.midclt(&all, "initshutdownscript.query"); m.nas.err != nil {
 		return
 	}
+	m.nas.script, m.nas.others = nil, nil
 	for i, s := range all {
 		if s.Comment == nasComment {
 			m.nas.script = &all[i]
+		} else if s.When != "SHUTDOWN" {
+			m.nas.others = append(m.nas.others, s)
 		}
 	}
 }
@@ -514,6 +523,12 @@ func (m *machine) why() i18n.Text {
 	case m.h.Exists("/run/ostree-booted"):
 		return i18n.T("Este sistema es inmutable (rpm-ostree) y guarda el arranque de otra manera, que Cefiro no maneja todavía. La monitorización y el resto de funciones sí sirven.",
 			"This is an immutable system (rpm-ostree). It stores its boot settings in a way Cefiro does not handle yet. Monitoring and everything else do work.")
+	case platform.Fixed(m.h):
+		return i18n.T("Este sistema es de solo lectura y se actualiza entero (transactional-update). Cefiro todavía no sabe cambiar su arranque. La monitorización y el resto de funciones sí sirven.",
+			"This system is read-only and is updated whole (transactional-update). Cefiro cannot change how it starts yet. Monitoring and everything else do work.")
+	case m.info.Platform == model.SUSE && (m.loader == "systemd-boot" || len(entryFiles(m.h)) > 0):
+		return i18n.T("Este sistema arranca con las entradas que gestiona sdbootutil, y Cefiro todavía no sabe cambiarlas: en SUSE solo maneja el GRUB de siempre. La monitorización y el resto de funciones sí sirven.",
+			"This system starts from the entries that sdbootutil manages, and Cefiro cannot change them yet: on SUSE it only handles the usual GRUB. Monitoring and everything else do work.")
 	case m.loader == "" || m.image == nil && !m.appliance():
 		return i18n.T("No reconozco cómo arranca este sistema: hace falta GRUB o systemd-boot, y initramfs-tools, dracut o mkinitcpio. La monitorización y el resto de funciones sí sirven.",
 			"I do not recognise how this system starts: it takes GRUB or systemd-boot, and initramfs-tools, dracut or mkinitcpio. Monitoring and everything else do work.")

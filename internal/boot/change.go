@@ -117,7 +117,7 @@ func (c *change) after() *machine {
 	if line, err := apply(m.line, c.edits); err == nil {
 		m.line = line
 	}
-	m.rivals = slices.DeleteFunc(slices.Clone(m.rivals), func(r rival) bool { return slices.Contains(c.units, path.Base(r.path)) })
+	m.rivals = slices.DeleteFunc(slices.Clone(m.rivals), func(r rival) bool { return slices.Contains(c.units, r.name) })
 	return &m
 }
 
@@ -351,7 +351,7 @@ func (c *change) finish() error {
 	c.restorecon()
 	for _, u := range c.units {
 		c.command(i18n.F("Desactiva %s, que también reparte la tarjeta al arrancar", "Disables %s, which also splits the card at boot", u), nil,
-			[]host.Cmd{onHost("systemctl", "enable", u)}, onHost("systemctl", "disable", u))
+			[]host.Cmd{c.m.rival(u).start}, c.m.rival(u).stop)
 	}
 	for _, f := range c.service {
 		f()

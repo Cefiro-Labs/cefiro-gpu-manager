@@ -98,9 +98,6 @@ func (s *Server) routes(m *http.ServeMux) {
 		}
 		return s.tele.History(g.BDF, time.Duration(n)*time.Minute), nil
 	}))
-	m.HandleFunc("POST /api/gpus/{bdf}/refresh", card(func(r *http.Request, g *model.GPU) (any, error) {
-		return nil, s.tele.Refresh(r.Context(), g.BDF)
-	}))
 	m.HandleFunc("GET /api/gpus/{bdf}/firmware", card(func(r *http.Request, g *model.GPU) (any, error) {
 		return s.fw.State(r.Context(), g, r.URL.Query().Get("refresh") != ""), nil
 	}))

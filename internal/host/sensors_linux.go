@@ -150,13 +150,3 @@ func (r *Real) VRAMUse(render string) (total, used int64, err error) {
 	}
 	return total, used, nil
 }
-
-// Pulse implements Sensors.
-func (r *Real) Pulse(p string, hold time.Duration) error {
-	f, err := os.Open(r.RealPath(p))
-	if err != nil {
-		return err
-	}
-	time.Sleep(min(hold, time.Second))
-	return f.Close()
-}

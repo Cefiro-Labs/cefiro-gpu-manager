@@ -416,10 +416,10 @@ func PlanService(ctx context.Context, h host.Host, info model.HostInfo, install 
 		if len(tuned) > 0 {
 			p.Changes = append(p.Changes, plan.Change{Label: i18n.T("Frecuencia, consumo y ventilador", "Clock, power and fan"), Before: list(tuned), After: i18n.T("Los de fábrica tras cada arranque", "Factory values after every boot"), Effect: plan.Loss})
 		}
-		for _, u := range m.idleUnits() {
-			c.legacyNotice(plan.Notice{Level: plan.Info, Title: i18n.F("%s sigue desactivado", "%s is still disabled", u),
-				Body: i18n.T("Es el servicio que repartía la tarjeta antes que Cefiro. No lo vuelvo a activar por mi cuenta.", "It is the service that split the card before Cefiro. I do not enable it again on my own."),
-				Fix:  i18n.F("Para volver a usarlo: systemctl enable %s", "To use it again: systemctl enable %s", u)}, u)
+		for _, u := range m.idle {
+			c.legacyNotice(plan.Notice{Level: plan.Info, Title: i18n.F("%s sigue desactivado", "%s is still disabled", u.name),
+				Body: i18n.T("Es lo que repartía la tarjeta antes que Cefiro. No lo vuelvo a activar por mi cuenta.", "It is what split the card before Cefiro. I do not enable it again on my own."),
+				Fix:  i18n.T("Para volver a usarlo: "+u.on.ES, "To use it again: "+u.on.EN)}, u.name)
 		}
 		c.uninstall(self)
 		return p, nil
@@ -467,7 +467,7 @@ func (c *change) stopOthers() {
 				Title: i18n.F("%s dejará de ejecutarse al arrancar", "%s will no longer run at boot", k.unit),
 				Body: i18n.F("Ya hay un servicio que reparte la tarjeta en cada arranque, y dos a la vez se estorban: el segundo encuentra la tarjeta repartida y falla. Solo se desactiva; %s y sus scripts se quedan donde están, y su reparto no se copia a Cefiro.",
 					"A service that splits the card at every boot already exists, and two of them get in each other's way: the second one finds the card already split and fails. It is only disabled; %s and its scripts stay where they are, and its settings are not copied to Cefiro.", k.File),
-				Fix: i18n.F("Para volver atrás: systemctl enable %s", "To go back: systemctl enable %s", k.unit)}, k.unit)
+				Fix: i18n.T("Para volver atrás: "+c.m.rival(k.unit).on.ES, "To go back: "+c.m.rival(k.unit).on.EN)}, k.unit)
 		}
 	}
 }
@@ -507,17 +507,6 @@ func (c *change) unsplit(cfg *config.Config) {
 			"On this system Cefiro cannot change the boot mode. After every restart, apply the split again on the Partitions page.")
 	}
 	c.p.Notice(n)
-}
-
-// idleUnits are the other provisioners, once disabled.
-func (m *machine) idleUnits() []string {
-	var out []string
-	for _, p := range host.Glob(m.h, unitDir, "arc-*.service") {
-		if n := filepath.Base(p); !m.enabled(n) {
-			out = append(out, n)
-		}
-	}
-	return out
 }
 
 // nothingToDo says so when everything was already in place.

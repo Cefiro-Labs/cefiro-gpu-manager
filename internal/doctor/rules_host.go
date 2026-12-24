@@ -310,7 +310,7 @@ func bootTwice(e *env) []model.Check {
 	return one(model.Check{ID: "boot.twice", Area: "app", Status: worse(installed, warn, info), Page: "boot",
 		Title:    T("Más de un programa configura la tarjeta al arrancar", "More than one program sets up the card at boot"),
 		Detail:   T("El kernel no deja cambiar el número de particiones cuando ya hay alguna, así que gana el primero que llega y el otro falla. El resultado puede variar de un arranque a otro.", "The kernel does not allow changing the number of partitions once there are some, so the first one to arrive wins and the other fails. The result may vary from one boot to the next."),
-		Fix:      T("Quédate con uno solo. Para dejarlo en manos de Cefiro, desactiva el servicio o borra la línea que se indica abajo.", "Keep only one. To leave it to Cefiro, disable the service or delete the line shown below."),
+		Fix:      T("Quédate con uno solo. Para dejarlo en manos de Cefiro, elige otra vez el modo de la tarjeta en la página Arranque: el plan aparta lo que puede. Lo que siga saliendo aquí, quítalo a mano.", "Keep only one. To leave it to Cefiro, choose the mode of the card again on the Boot page: the plan sets aside what it can. Remove by hand whatever is still shown here."),
 		Evidence: strings.Join(found, "\n")})
 }
 

@@ -260,7 +260,7 @@ func TestCookieAloneChangesNothing(t *testing.T) {
 	login(t, web.URL, other)
 	for name, x := range map[string]*http.Client{"no token": theirs, "made-up token": {Jar: c.Jar, Transport: withToken{"x"}}, "token of another session": {Jar: c.Jar, Transport: other.Transport}} {
 		for _, p := range []string{"POST /api/plans", "POST /api/plans/x/apply", "POST /api/jobs/x/cancel", "POST /api/password", "PUT /api/config/settings", "POST /api/firmware/images?name=x",
-			"DELETE /api/firmware/images/ab", "POST /api/gpus/0000:03:00.0/refresh", "POST /api/gpus/0000:03:00.0/firmware/protect", "POST /api/demo/reboot"} {
+			"DELETE /api/firmware/images/ab", "POST /api/gpus/0000:03:00.0/firmware/protect", "POST /api/demo/reboot"} {
 			m, u, _ := strings.Cut(p, " ")
 			if code, _ := call(t, x, m, web.URL+u, "{}"); code != http.StatusUnauthorized {
 				t.Errorf("%s: %s answered %d", name, p, code)

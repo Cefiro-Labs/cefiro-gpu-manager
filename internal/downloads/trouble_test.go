@@ -216,14 +216,22 @@ func TestWhileWriting(t *testing.T) {
 	x := open(t)
 	var writing atomic.Bool
 	x.w.flashing = func(string) bool { return writing.Load() }
+	x.w.soon = time.Millisecond
 	x.start()
 	writing.Store(true)
 	x.until("stop", func() bool { return !x.e.Busy() })
 	x.until("count nothing against it", func() bool { return x.w.memory().Tries[ours] == nil && !x.w.Bringing(ours) })
 	x.w.edit(func(m *memory) { m.LVFS.Tried = time.Time{} })
-	if x.w.Look() == nil {
-		t.Error("it says it will look")
+	x.requests()
+	if err := x.w.Look(); err != nil {
+		t.Error(err)
 	}
+	time.Sleep(50 * time.Millisecond)
+	if got := x.requests(); got != "" || !x.w.State(t.Context()).Looking {
+		t.Errorf("it does not wait for its turn: %q", got)
+	}
+	writing.Store(false)
+	x.until("look, now that it can", func() bool { return strings.Contains(x.requests(), "firmware.xml.zst.jcat") })
 }
 
 // A clock that has gone back does not keep a failed download waiting.

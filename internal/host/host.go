@@ -103,9 +103,6 @@ type Sensors interface {
 	PerfDelta(ctx context.Context, pmu string, configs []uint64, window time.Duration) ([]uint64, error)
 	// VRAMUse asks the driver, through a render node, for total and used bytes.
 	VRAMUse(render string) (total, used int64, err error)
-	// Pulse opens a file, holds it and closes it. debugfs's forcewake_all works
-	// that way: it wakes the GPU for as long as it is open.
-	Pulse(p string, hold time.Duration) error
 }
 
 // Info says how the app reaches the host.

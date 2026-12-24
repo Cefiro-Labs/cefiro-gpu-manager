@@ -32,6 +32,7 @@ const (
 	Unraid  Platform = "unraid"
 	Debian  Platform = "debian" // Debian, Ubuntu and derivatives
 	Fedora  Platform = "fedora" // Fedora, RHEL and derivatives
+	SUSE    Platform = "suse"   // openSUSE and SUSE Linux Enterprise
 	Arch    Platform = "arch"
 	OtherOS Platform = "other"
 )
@@ -249,6 +250,9 @@ type SRIOVConfig struct {
 	// Host is the share of the physical function.
 	HostQuantumMS int `json:"hostQuantumMs"`
 	HostTimeoutUS int `json:"hostTimeoutUs"`
+	// PaceMS is the turn that the person takes as the normal one, against which the page shows
+	// the priorities. The card knows nothing about it. 0 when it is not known.
+	PaceMS int `json:"paceMs,omitempty"`
 	// Noted: Cefiro saved it on its own before removing VFs that a script had made, and
 	// nobody has applied it since.
 	Noted bool `json:"noted,omitempty"`
@@ -667,7 +671,8 @@ type BootProfile struct {
 
 // ProfileOption is a kernel parameter that matters to a profile.
 type ProfileOption struct {
-	Param string `json:"param"`
+	Param string    `json:"param"`
+	Title i18n.Text `json:"title"`
 	// On is what is proposed; Set tells that the next boot already has it.
 	On  bool      `json:"on"`
 	Set bool      `json:"set"`
