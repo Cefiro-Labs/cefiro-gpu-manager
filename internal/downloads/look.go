@@ -91,8 +91,7 @@ func (w *Watcher) look(ctx context.Context, name string, of func(*memory) *look,
 		log.Printf("%s: %v", w.path(), err)
 		return // it could not remember having asked
 	}
-	w.busy(true)
-	defer w.busy(false)
+	defer w.o.Changed()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	go func() {
@@ -132,13 +131,6 @@ func (w *Watcher) look(ctx context.Context, name string, of func(*memory) *look,
 	if err := w.edit(func(m *memory) { *of(m) = next }); err != nil {
 		log.Printf("%s: %v", w.path(), err)
 	}
-}
-
-func (w *Watcher) busy(yes bool) {
-	w.mu.Lock()
-	w.looking = yes
-	w.mu.Unlock()
-	w.o.Changed()
 }
 
 const (

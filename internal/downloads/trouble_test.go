@@ -116,7 +116,7 @@ func TestLookWhileDownloading(t *testing.T) {
 	x.w.edit(func(m *memory) { m.LVFS.Next = time.Time{} })
 	x.w.Poke()
 	x.until("look", func() bool { return strings.HasPrefix(x.requests(), "firmware.xml.zst.jcat") })
-	x.until("stop looking", func() bool { return !x.w.State(context.Background()).Looking })
+	x.until("finish looking", func() bool { return time.Until(x.w.memory().LVFS.Next) > 0 && !x.w.memory().LVFS.Good.IsZero() })
 	if !x.e.Busy() || !x.w.Bringing(ours) {
 		t.Error("the download was stopped")
 	}

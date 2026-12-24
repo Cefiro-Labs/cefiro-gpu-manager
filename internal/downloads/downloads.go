@@ -76,14 +76,13 @@ type Watcher struct {
 	// flashing tells whether the firmware of a card is being written.
 	flashing func(bdf string) bool
 
-	mu      sync.Mutex
-	mem     memory
-	looking bool   // it is asking right now
-	job     string // the one under way that nobody asked for
-	item    string // what it brings
-	system  *platform.DriversState
-	asked   time.Time // when the system was
-	quiet   time.Time // until then the engine is for what somebody asks for
+	mu     sync.Mutex
+	mem    memory
+	job    string // the one under way that nobody asked for
+	item   string // what it brings
+	system *platform.DriversState
+	asked  time.Time // when the system was
+	quiet  time.Time // until then the engine is for what somebody asks for
 }
 
 // memory is what has to outlive a restart: above all when it asked for the last time,
@@ -512,9 +511,8 @@ func available(h host.Host) int64 {
 
 // State is all there is to show.
 type State struct {
-	Mode    string `json:"mode"`
-	Looking bool   `json:"looking"`
-	Looks   []Look `json:"looks"`
+	Mode  string `json:"mode"`
+	Looks []Look `json:"looks"`
 	// Missing suits the machine and is not at hand.
 	Missing []Item   `json:"missing"`
 	Drivers []Driver `json:"drivers"`
@@ -531,9 +529,6 @@ func (w *Watcher) State(ctx context.Context) State {
 	s := State{Mode: mode, Missing: w.missing(), Drivers: w.drivers(vms), VMs: vms, System: w.ask(ctx)}
 	m := w.memory()
 	s.Looks = []Look{m.LVFS.show("lvfs", mode != Off), m.Intel.show("intel", mode != Off && intel)}
-	w.mu.Lock()
-	s.Looking = w.looking
-	w.mu.Unlock()
 	return s
 }
 

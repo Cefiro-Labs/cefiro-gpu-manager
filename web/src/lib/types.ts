@@ -118,7 +118,7 @@ export interface Source { id: string; name: string; bytes: number; date: string;
 export type DownloadMode = 'auto' | 'notify' | 'off'
 /** What Cefiro looks for and downloads by itself. */
 export interface Downloads {
-  mode: DownloadMode; looking: boolean; looks: Look[]; missing: Missing[]; drivers: GuestDriver[]
+  mode: DownloadMode; looks: Look[]; missing: Missing[]; drivers: GuestDriver[]
   vms: { name: string; gpu: string; whole: boolean }[]; system: SystemDrivers
 }
 export interface Look {

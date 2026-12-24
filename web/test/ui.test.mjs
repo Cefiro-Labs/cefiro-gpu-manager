@@ -1686,12 +1686,8 @@ const updates = (loss) => firmware((w) => {
 })
 ui('downloads: it looks by itself, without a button', 'downloads', async (p) => {
   await seen(p.getByRole('heading', { name: 'Novedades' }))
-  await seen(p.getByText('Mirando…', { exact: true }).first())
   assert.equal(await p.getByRole('button', { name: /mirar ahora|mirando/i }).count(), 0)
-}, { setup: async (f) => {
-  const d = await f.demo('downloads')
-  f.answers['GET downloads'] = () => ({ ...d, looking: true })
-} })
+})
 
 ui('overview: updates that may take something away are not said to take nothing', 'overview', async (p) => {
   await seen(panel(p).getByText('3 actualizaciones', { exact: true }))

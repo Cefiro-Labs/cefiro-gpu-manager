@@ -72,7 +72,7 @@
 {#snippet look(l: Look)}
   <Mark level={mark(l)} />
   <div>
-    <p>{d?.looking ? t('Mirando…', 'Looking…') : said(l)}{#if !d?.looking && l.good && l.status === 'ok'}<span class="small muted num">, {when(l.good)}</span>{/if}</p>
+    <p>{said(l)}{#if l.good && l.status === 'ok'}<span class="small muted num">, {when(l.good)}</span>{/if}</p>
     {#if l.status !== 'ok' && tx(l.error)}<p class="small muted">{tx(l.error)}{#if l.tried}{' '}<span class="num">({when(l.tried)})</span>{/if}</p>{/if}
   </div>
 {/snippet}
