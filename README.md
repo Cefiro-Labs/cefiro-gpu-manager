@@ -36,7 +36,8 @@ It doesn't depend on any hypervisor. It recognizes the machines of Proxmox VE, l
 others based on QEMU while they are running.
 
 > [!WARNING]
-> Tested against a simulated card and Intel's real firmware images, but **not yet on a real card**. Start in read-only
+> Monitoring and partitions have been tested on a real B50. **Writing firmware has not yet**: only against a simulated card and
+> with Intel's real images. Start in read-only
 > mode, and copy the card's memory before writing firmware.
 
 ## Features
