@@ -75,11 +75,11 @@ func (l look) show(id string, on bool) Look {
 // it, and what the server said to recognise its page, only once the page was understood:
 // otherwise "it has not changed" would hide for ever that it was not. It stops as soon as
 // it is no longer allowed.
-func (w *Watcher) look(ctx context.Context, name string, forced bool, of func(*memory) *look, ask func(context.Context, *look) ([]string, error), allowed func() bool) {
+func (w *Watcher) look(ctx context.Context, name string, of func(*memory) *look, ask func(context.Context, *look) ([]string, error), allowed func() bool) {
 	m := w.memory()
 	now, old := time.Now(), *of(&m)
 	// A clock that has gone back must not keep it waiting for years.
-	if !forced && now.Before(old.Next) && old.Next.Sub(now) < 48*time.Hour || ctx.Err() != nil || !allowed() {
+	if now.Before(old.Next) && old.Next.Sub(now) < 48*time.Hour || ctx.Err() != nil || !allowed() {
 		return
 	}
 	next := old
@@ -89,12 +89,6 @@ func (w *Watcher) look(ctx context.Context, name string, forced bool, of func(*m
 	}
 	if err := w.edit(func(m *memory) { *of(m) = next }); err != nil {
 		log.Printf("%s: %v", w.path(), err)
-		if forced { // somebody waits for an answer
-			w.mu.Lock()
-			l := of(&w.mem)
-			l.Status, l.Tried, l.Error = failed, now, i18n.F("Cefiro no puede guardar en su carpeta de datos, así que no ha buscado: %v", "Cefiro cannot save in its data folder, so it did not look: %v", err)
-			w.mu.Unlock()
-		}
 		return // it could not remember having asked
 	}
 	w.busy(true)

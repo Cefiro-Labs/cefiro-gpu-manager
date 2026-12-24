@@ -239,16 +239,6 @@ func TestOnceADay(t *testing.T) {
 	if got := x.requests(); got != "" {
 		t.Errorf("off: %s", got)
 	}
-	// Somebody asks for it.
-	for range 2 { // as often as they like
-		if err := x.w.Look(); err != nil {
-			t.Error(err)
-		}
-		x.turn()
-		if got := x.requests(); got != "firmware.xml.zst.jcat" {
-			t.Errorf("by hand: %s", got)
-		}
-	}
 }
 
 // What the server says never passes for "nothing new" when it is not understood.
@@ -646,7 +636,7 @@ func TestDemo(t *testing.T) {
 	}
 	w.Run(context.Background())
 	s := w.State(context.Background())
-	if w.Look() == nil || len(s.Missing) != 0 || !s.Drivers[0].Have || len(s.Drivers[0].For) != 1 || s.Looks[0].Status != fine || x.requests() != "" {
+	if len(s.Missing) != 0 || !s.Drivers[0].Have || len(s.Drivers[0].For) != 1 || s.Looks[0].Status != fine || x.requests() != "" {
 		t.Errorf("%+v", s)
 	}
 }

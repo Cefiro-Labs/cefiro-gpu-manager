@@ -1684,19 +1684,14 @@ const reading = (mode, more = {}) => ({ t: Date.now(), bdf: b50, mode, temps: []
 const updates = (loss) => firmware((w) => {
   w.presets = [{ ...w.presets[0], recommended: true, parts: w.presets[0].parts.map((q) => ({ ...q, status: q.component === 'fwdata' ? 'keep' : 'change', loss: x(q.component === 'fwcode' ? loss : '') })) }]
 })
-ui('downloads: looking again and again is never an error', 'downloads', async (p, f) => {
-  await p.evaluate(() => localStorage.setItem('token', 'x')) // only the demo does without
-  await p.reload()
-  const look = p.getByRole('button', { name: 'Mirar ahora' })
-  for (let n = 1; n <= 3; n++) {
-    await look.click()
-    await until(() => f.asked('POST', 'downloads/look').length, n)
-  }
-  assert.equal(await p.locator('.notice.danger').count(), 0)
+ui('downloads: it looks by itself, without a button', 'downloads', async (p) => {
+  await seen(p.getByRole('heading', { name: 'Novedades' }))
+  await seen(p.getByText('Mirando…', { exact: true }).first())
+  assert.equal(await p.getByRole('button', { name: /mirar ahora|mirando/i }).count(), 0)
 }, { setup: async (f) => {
-  const s = await f.demo('session')
-  f.answers['GET session'] = () => ({ ...s, simulated: false })
-}, login: true })
+  const d = await f.demo('downloads')
+  f.answers['GET downloads'] = () => ({ ...d, looking: true })
+} })
 
 ui('overview: updates that may take something away are not said to take nothing', 'overview', async (p) => {
   await seen(panel(p).getByText('3 actualizaciones', { exact: true }))

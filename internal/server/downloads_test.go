@@ -42,9 +42,6 @@ func TestDownloads(t *testing.T) {
 	if d := downloadsOf(t, web.URL, ask); d.Mode != "off" || s.store.Get().Settings.AlertTempC != config.Defaults().Settings.AlertTempC {
 		t.Errorf("what the person chose does not count: %+v", d.Mode)
 	}
-	if code, _ := ask("POST", "/api/downloads/look", ""); code != 400 {
-		t.Errorf("the demo asks somebody: %d", code)
-	}
 
 	// The link, for a VM that has no session.
 	id := downloadsOf(t, web.URL, ask).Drivers[0].ID

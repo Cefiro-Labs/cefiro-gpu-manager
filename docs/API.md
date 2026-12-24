@@ -35,7 +35,6 @@ Errors: a 4xx/5xx status with `{"error": {"es": "...", "en": "..."}}`.
 | `DELETE /api/firmware/images/{sha256}` | → 204 |
 | `GET /api/firmware/sources` | → `Source[]`. `late`: it came out after this version of Cefiro, which checked who signed it. `odd` counts the images it has that this version does not understand |
 | `GET /api/downloads` | → `Downloads`: `mode` (`auto`, `notify` or `off`), how the last `looks` at each publisher went (`status` is `ok`, `unreachable`, `refused`, `failed`, or empty before the first one; only with `ok` does an empty `found` mean that there is nothing new), what is `missing` for the cards and VMs of this machine (`status` is `next`, `running` with its `job`, `waiting`, `failed`, `stopped` or `ask`; `say` tells why), the Windows `drivers` for the `vms`, and what the `system` itself brings, which Cefiro does not download |
-| `POST /api/downloads/look` | looks now, whatever the mode, or as soon as no card is being written → 204 |
 | `DELETE /api/downloads/drivers/{id}` | → 204; it does not come back by itself |
 | `POST`, `DELETE /api/downloads/drivers/{id}/link` | makes a link to the driver, good for 24 hours, or takes it back → 204 |
 | `GET /d/{code}`, `GET /d/{code}/{file}` | → the driver, for whoever has the link: no session needed. Takes `Range` |

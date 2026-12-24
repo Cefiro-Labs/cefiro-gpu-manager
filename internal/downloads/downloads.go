@@ -67,8 +67,6 @@ type Watcher struct {
 	done             chan struct{}
 	// settle is what it waits after a start: the machine may be starting too.
 	settle, every time.Duration
-	// soon is when it tries again to do what somebody has asked for.
-	soon time.Duration
 	// How the publishers prove what is theirs, and what they have for the VMs. The tests
 	// cannot sign as LVFS or Intel, nor serve 800 MB.
 	verify  func(jcat, data []byte) (time.Time, error)
@@ -80,7 +78,6 @@ type Watcher struct {
 
 	mu      sync.Mutex
 	mem     memory
-	forced  bool   // somebody has asked to look now
 	looking bool   // it is asking right now
 	job     string // the one under way that nobody asked for
 	item    string // what it brings
@@ -121,7 +118,7 @@ const (
 
 // New reads what is remembered.
 func New(o Options) (*Watcher, error) {
-	w := &Watcher{o: o, wake: make(chan struct{}, 1), work: make(chan struct{}, 1), stir: make(chan struct{}, 1), done: make(chan struct{}), settle: 2 * time.Minute, every: 10 * time.Minute, soon: 5 * time.Second,
+	w := &Watcher{o: o, wake: make(chan struct{}, 1), work: make(chan struct{}, 1), stir: make(chan struct{}, 1), done: make(chan struct{}), settle: 2 * time.Minute, every: 10 * time.Minute,
 		verify: origin.VerifyCatalogue, sign: origin.ReadSignature, list: origin.List, offered: drivers, flashing: o.Firmware.Flashing}
 	os.RemoveAll(w.tmp()) // what an interrupted download left behind
 	if err := os.MkdirAll(w.tmp(), 0o700); err != nil {
@@ -191,19 +188,6 @@ func signal(c chan struct{}) {
 	}
 }
 
-// Look asks now, whatever the settings, or as soon as nobody is writing a card. Asking
-// again meanwhile changes nothing.
-func (w *Watcher) Look() error {
-	if w.o.Demo {
-		return i18n.Err("En la demo no se pregunta a nadie.", "The demo asks nobody.")
-	}
-	w.mu.Lock()
-	w.forced = true
-	w.mu.Unlock()
-	w.Poke()
-	return nil
-}
-
 // Run works until the context ends.
 func (w *Watcher) Run(ctx context.Context) {
 	defer close(w.done)
@@ -233,13 +217,7 @@ func (w *Watcher) Run(ctx context.Context) {
 		}
 		safely(func() { w.lookAll(ctx) })
 		signal(w.work)
-		w.mu.Lock()
-		again := w.every
-		if w.forced { // a card is being written, and somebody waits for this
-			again = min(again, w.soon)
-		}
-		w.mu.Unlock()
-		wait.Reset(again)
+		wait.Reset(w.every)
 	}
 }
 
@@ -299,21 +277,14 @@ func (w *Watcher) lookAll(ctx context.Context) {
 	if w.writing() {
 		return
 	}
-	w.mu.Lock()
-	forced := w.forced
-	w.forced = false
-	w.mu.Unlock()
-	w.look(ctx, "LVFS", forced, func(m *memory) *look { return &m.LVFS }, w.askLVFS, func() bool {
+	w.look(ctx, "LVFS", func(m *memory) *look { return &m.LVFS }, w.askLVFS, func() bool {
 		mode, _ := w.o.Mode()
-		return mode != Off || forced
+		return mode != Off
 	})
-	w.look(ctx, "Intel", forced, func(m *memory) *look { return &m.Intel }, w.askIntel, func() bool {
+	w.look(ctx, "Intel", func(m *memory) *look { return &m.Intel }, w.askIntel, func() bool {
 		mode, intel := w.o.Mode()
-		return intel && (mode != Off || forced)
+		return intel && mode != Off
 	})
-	if forced {
-		w.o.Changed() // it no longer looks, whatever came of it
-	}
 }
 
 // bringAll downloads what is missing, one after another.
@@ -561,7 +532,7 @@ func (w *Watcher) State(ctx context.Context) State {
 	m := w.memory()
 	s.Looks = []Look{m.LVFS.show("lvfs", mode != Off), m.Intel.show("intel", mode != Off && intel)}
 	w.mu.Lock()
-	s.Looking = w.looking || w.forced
+	s.Looking = w.looking
 	w.mu.Unlock()
 	return s
 }

@@ -87,33 +87,6 @@ func TestCannotSave(t *testing.T) {
 	}
 }
 
-// Whoever asks to look learns that it could not be done, and the page stops waiting.
-func TestLookWithoutADisk(t *testing.T) {
-	t.Parallel()
-	x := open(t)
-	x.lvfs(cab{"intel-arc-bmg-21.1190.cab", "new", "new image"})
-	x.w.Look()
-	x.turn()
-	good := x.w.memory().LVFS
-	undo := x.jam()
-	told := 0
-	x.w.o.Changed = func() { told++ }
-	if err := x.w.Look(); err != nil {
-		t.Fatal(err)
-	}
-	before := told
-	x.turn()
-	if s := x.w.State(context.Background()); s.Looking || told == before || s.Looks[0].Status != failed || !strings.Contains(s.Looks[0].Error.EN, "cannot save") || !s.Looks[0].Tried.After(good.Tried) || !s.Looks[0].Good.Equal(good.Good) {
-		t.Errorf("%d %+v", told-before, s)
-	}
-	undo()
-	x.w.Look()
-	x.turn()
-	if s := x.w.State(context.Background()); s.Looks[0].Status != fine {
-		t.Errorf("%+v", s.Looks)
-	}
-}
-
 // The disk fails just when a driver has arrived: nothing breaks.
 func TestCannotSaveAtTheEnd(t *testing.T) {
 	t.Parallel()
@@ -135,15 +108,13 @@ func TestCannotSaveAtTheEnd(t *testing.T) {
 	}
 }
 
-// Asking to look now is served while it downloads something, and does not stop it.
+// Its time to look comes while it downloads something, and does not stop it.
 func TestLookWhileDownloading(t *testing.T) {
 	t.Parallel()
 	x := open(t)
 	x.start()
-	x.w.edit(func(m *memory) { m.LVFS.Tried = time.Now().Add(-time.Hour) })
-	if err := x.w.Look(); err != nil {
-		t.Fatal(err)
-	}
+	x.w.edit(func(m *memory) { m.LVFS.Next = time.Time{} })
+	x.w.Poke()
 	x.until("look", func() bool { return strings.HasPrefix(x.requests(), "firmware.xml.zst.jcat") })
 	x.until("stop looking", func() bool { return !x.w.State(context.Background()).Looking })
 	if !x.e.Busy() || !x.w.Bringing(ours) {
@@ -243,18 +214,16 @@ func TestWhileWriting(t *testing.T) {
 	x := open(t)
 	var writing atomic.Bool
 	x.w.flashing = func(string) bool { return writing.Load() }
-	x.w.soon = time.Millisecond
+	x.w.every = 10 * time.Millisecond
 	x.start()
 	writing.Store(true)
 	x.until("stop", func() bool { return !x.e.Busy() })
 	x.until("count nothing against it", func() bool { return x.w.memory().Tries[ours] == nil && !x.w.Bringing(ours) })
-	x.w.edit(func(m *memory) { m.LVFS.Tried = time.Time{} })
+	x.w.edit(func(m *memory) { m.LVFS.Next = time.Time{} })
 	x.requests()
-	if err := x.w.Look(); err != nil {
-		t.Error(err)
-	}
+	x.w.Poke()
 	time.Sleep(50 * time.Millisecond)
-	if got := x.requests(); got != "" || !x.w.State(t.Context()).Looking {
+	if got := x.requests(); got != "" {
 		t.Errorf("it does not wait for its turn: %q", got)
 	}
 	writing.Store(false)
