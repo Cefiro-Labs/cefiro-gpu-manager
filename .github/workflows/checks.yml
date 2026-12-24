@@ -1,0 +1,58 @@
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Format, vet and tests
+        run: |
+          docker run --rm -v "$PWD":/src -w /src golang:1.27-alpine sh -euc '
+            test -z "$(gofmt -l cmd internal web/embed.go | tee /dev/stderr)"
+            go vet ./...
+            go test ./...'
+
+  web:
+    name: Web
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Types and build
+        run: docker run --rm -v "$PWD/web":/web -w /web node:24-alpine sh -euc 'npm ci && npm run check && npm run build'
+
+  image:
+    name: Image and browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Build
+        run: docker build -t cefiro-gpu-manager .
+      - name: Smoke test
+        run: docker/smoke.sh cefiro-gpu-manager
+      - name: The compose files are valid
+        run: |
+          docker compose config --quiet
+          docker compose -f deploy/truenas-compose.yaml config --quiet
+      - name: Browser tests
+        run: |
+          docker run -d --name demo -e CEFIRO_GPU_MANAGER_DEMO=1 cefiro-gpu-manager
+          docker run --rm --network container:demo -v "$PWD/web/test":/src:ro mcr.microsoft.com/playwright:v1.63.0-noble \
+            sh -euc 'mkdir /w && cd /w && npm i playwright@1.63.0 && cp /src/* . && node --test'

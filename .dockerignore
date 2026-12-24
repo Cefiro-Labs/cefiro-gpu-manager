@@ -1,0 +1,14 @@
+# Only what the build needs: data/ holds credentials and firmware backups.
+*
+!go.mod
+!LICENSE
+!cmd
+!internal
+!web
+!deploy/install.sh
+!deploy/cefiro-gpu-manager.service
+web/node_modules
+web/dist
+**/*_test.go
+**/testdata
+**/.DS_Store

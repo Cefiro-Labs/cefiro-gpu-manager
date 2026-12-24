@@ -1,0 +1,864 @@
+/* The Cefiro family shares structure, type and components; each product brings its own
+   colour. This one's is violet, and here is the only place to change it (the favicon
+   carries it too). What is shared and what is not: docs/DESIGN.md.
+
+   --accent     something you can press, or what is chosen
+   --c1 to --c8 a partition, on every page, and nothing else
+   --use-2, --heat and --memory what a chart measures
+   green, amber and red say how something is */
+:root {
+  color-scheme: light;
+  --accent: #7233d2;
+  --accent-strong: #6011ba;
+  --accent-soft: #f0ecfe;
+  --on-accent: #ffffff;
+  /* The mark has its own, livelier than the accent and the same in both themes. */
+  --mark: #8e58f2;
+  --mark-part: #ddd2ff;
+
+  --page: #ffffff;
+  --side: #ffffff;
+  /* Behind the content: the page, and a tint of the accent only at the far right. */
+  --canvas-middle: #fdfcff;
+  --canvas-end: #f6f3ff;
+  --canvas: linear-gradient(to right, var(--page) 72%, var(--canvas-middle) 84%, var(--canvas-end));
+  --surface: #ffffff;
+  --sunken: #f9f8fb;
+  --hover: #f3f3f8;
+  --line: #e1e1e7;
+  --line-strong: #c3c2cd;
+  /* Where a field is: its border is all that says it. */
+  --control: #8b8997;
+  --ink: #1f1e29;
+  --ink-2: #52515d;
+  --ink-3: #6b6a76;
+  --shadow: 0 1px 2px rgb(38 34 58 / 0.05), 0 6px 12px -11px rgb(38 34 58 / 0.24);
+  --shadow-over: 0 12px 32px -8px rgb(31 30 41 / 0.24);
+
+  /* The tones of a chart, two for each kind of thing: work (the accent), heat and power,
+     and memory. All close to the accent, and none is that of a partition. */
+  --use-2: #a07de8;
+  --heat: #a92a83;
+  --heat-2: #d673b6;
+  --memory: #4453c7;
+  --memory-2: #7f8de4;
+
+  --good: #50a14f;
+  --good-ink: #2b7430;
+  --good-soft: #edf7ed;
+  --good-line: #bfdfc0;
+  --warning: #f0a830;
+  --warning-ink: #7d5100;
+  --warning-soft: #fef5e0;
+  --warning-line: #efcf8c;
+  --critical: #c62828;
+  --critical-ink: #b3211f;
+  --critical-soft: #fcebea;
+  --critical-line: #efb3ae;
+
+  /* In this order the ones that touch are the easiest to tell apart, also for those who
+     are colour-blind. There is no violet: that is the accent. */
+  --c1: #257de0;
+  --c2: #f47230;
+  --c3: #00b894;
+  --c4: #f2a600;
+  --c5: #ee7fac;
+  --c6: #008a17;
+  --c7: #0a9dbd;
+  --c8: #ec4647;
+  --c0: #8f8d9b;
+
+  --sans: 'Geist Variable', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6.4l2.7 2.6L10 3.4'/%3E%3C/svg%3E");
+  --top: 60px;
+  --pad: 20px;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --accent: #bca5fe;
+  --accent-strong: #cdbefe;
+  --accent-soft: #3a2e57;
+  --on-accent: #15151a;
+
+  --page: #15151a;
+  --side: #1a191f;
+  --canvas-middle: #1a1823;
+  --canvas-end: #221d33;
+  --surface: #1f1e24;
+  --sunken: #27262e;
+  --hover: #2c2b34;
+  --line: #3a3943;
+  --line-strong: #5c5a67;
+  --control: #7a7987;
+  --ink: #f5f5f8;
+  --ink-2: #c0c0ca;
+  --ink-3: #a1a0ab;
+  --shadow: none;
+  --shadow-over: 0 16px 40px rgb(0 0 0 / 0.5);
+
+  --use-2: #7f62cf;
+  --heat: #ee8fd0;
+  --heat-2: #a8568e;
+  --memory: #95a5ff;
+  --memory-2: #5b69c4;
+
+  --good: #98c379;
+  --good-ink: #a3cf85;
+  --good-soft: #1d3527;
+  --good-line: #35573d;
+  --warning: #e5c07b;
+  --warning-ink: #ecc983;
+  --warning-soft: #372c18;
+  --warning-line: #67502a;
+  --critical: #c62828;
+  --critical-ink: #f3999b;
+  --critical-soft: #3b2024;
+  --critical-line: #78393d;
+
+  --c1: #338ced;
+  --c2: #e76624;
+  --c3: #00a888;
+  --c4: #d28e05;
+  --c5: #e24d8b;
+  --c6: #0aac23;
+  --c7: #1ba8c6;
+  --c8: #eb6263;
+  --c0: #868493;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 14px/20px var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+h4,
+p,
+ul,
+ol,
+dl,
+dd,
+pre,
+figure {
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 26px;
+  line-height: 32px;
+  font-weight: 620;
+  letter-spacing: -0.6px;
+  text-wrap: balance;
+}
+h2 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 610;
+  letter-spacing: -0.2px;
+}
+h3 {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+:is(h1, h2, h3) {
+  word-spacing: 0.06em; /* the space of Geist is narrow once the letters are tight */
+}
+:is(h1, h2, h3) .muted {
+  font-weight: 400;
+  letter-spacing: 0;
+}
+strong {
+  font-weight: 580;
+}
+/* A name and the question mark that explains it. */
+.helped {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+/* Centred on the letters of the first line, also when the name takes several. */
+.helped > .help {
+  position: relative;
+  top: 5px;
+  margin-block: -5px;
+}
+.helped > h2 ~ .help {
+  top: 4px;
+}
+.helped > h1 ~ .help {
+  top: 1px;
+}
+/* A line that starts with a box to tick has no letters to go by. */
+.helped:has(> label) {
+  align-items: start;
+}
+.helped > label ~ .help {
+  top: 0;
+  margin-block: 0;
+}
+.helped > :is(h1, h2, h3, strong) {
+  text-wrap: pretty;
+}
+/* A heading and the sentence that goes with it. */
+.titled {
+  display: grid;
+  gap: 4px;
+}
+ul,
+ol {
+  list-style: none;
+}
+p,
+li,
+dd {
+  overflow-wrap: anywhere;
+}
+a {
+  color: var(--accent);
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 150ms var(--ease);
+}
+a:hover {
+  text-decoration-color: var(--accent);
+}
+code,
+pre,
+.mono {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+code {
+  overflow-wrap: anywhere;
+}
+pre {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--sunken);
+  line-height: 20px;
+  overflow-x: auto;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  font-weight: 540;
+  cursor: pointer;
+  text-decoration: none;
+  color: var(--accent);
+  transition:
+    background-color 150ms var(--ease),
+    border-color 150ms var(--ease);
+}
+.btn:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--accent);
+}
+.btn:disabled {
+  border-color: var(--line);
+  background: var(--sunken);
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+.btn.primary:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+.btn.danger:not(:disabled) {
+  background: var(--critical);
+  border-color: var(--critical);
+  color: #fff;
+}
+.btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--critical) 86%, #000);
+}
+.btn.quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-2);
+}
+.btn.quiet:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.btn.quiet:disabled {
+  opacity: 0.5;
+}
+.btn.small {
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: 13px;
+}
+.btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+/* A sentence that does something. */
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-underline-offset: 3px;
+  text-align: left;
+  cursor: pointer;
+  justify-self: start;
+}
+.link:hover {
+  text-decoration-color: var(--accent);
+}
+/* One of a few: the chosen one is filled. */
+.segmented {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.segmented button {
+  min-height: 26px; /* 32 with its frame, like a small button */
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 150ms var(--ease);
+}
+.segmented button:hover {
+  background: var(--hover);
+}
+/* Inside, or a row that scrolls would cut it. */
+.segmented button:focus-visible {
+  outline-offset: -2px;
+}
+.segmented button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 560;
+}
+
+.field {
+  width: 100%;
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--control);
+  border-radius: 8px;
+  background: var(--surface);
+  transition: border-color 150ms var(--ease);
+}
+.field:hover:not(:disabled) {
+  border-color: var(--ink-3);
+}
+.field:focus-visible {
+  border-color: var(--accent);
+  outline-offset: -1px;
+}
+.field::placeholder {
+  color: var(--ink-3);
+}
+.field:disabled {
+  border-color: var(--line-strong);
+  background: var(--sunken);
+  color: var(--ink-3);
+}
+select.field {
+  appearance: none;
+  padding-right: 32px;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b8997' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 16px;
+}
+/* The browser's own are grey, not of this palette, on a dark background. */
+input:is([type='checkbox'], [type='radio']) {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  flex: none;
+  /* As tall as the line of text next to it. */
+  width: 16px;
+  height: 16px;
+  margin: 2px 0;
+  border: 1px solid var(--control);
+  border-radius: 5px;
+  background: var(--surface);
+  cursor: pointer;
+}
+input[type='radio'] {
+  border-radius: 50%;
+}
+input:is([type='checkbox'], [type='radio']):hover:not(:disabled) {
+  border-color: var(--accent);
+}
+input:is([type='checkbox'], [type='radio']):checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+input:is([type='checkbox'], [type='radio'])::before {
+  content: '';
+}
+input[type='radio']:checked::before {
+  width: 37.5%;
+  height: 37.5%;
+  border-radius: 50%;
+  background: var(--on-accent);
+}
+input[type='checkbox']:checked::before {
+  width: 75%;
+  height: 75%;
+  background: var(--on-accent);
+  mask: var(--tick) center / contain no-repeat;
+}
+input:is([type='checkbox'], [type='radio']):disabled {
+  border-color: var(--line-strong);
+  background: var(--sunken);
+  cursor: not-allowed;
+}
+input:is([type='checkbox'], [type='radio']):disabled:checked::before {
+  background: var(--ink-3);
+}
+input[type='range'] {
+  appearance: none;
+  width: 100%;
+  height: 20px;
+  margin: 0;
+  border-radius: 10px;
+  background: linear-gradient(to right, var(--accent) var(--filled, 50%), var(--line) 0) center / 100% 6px no-repeat;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+input[type='range']::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+progress {
+  appearance: none;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--line);
+}
+progress::-webkit-progress-bar {
+  background: transparent;
+}
+/* Two rules: a browser drops the whole of one that names what it does not know. */
+progress::-webkit-progress-value {
+  background: var(--accent);
+}
+progress::-moz-progress-bar {
+  background: var(--accent);
+}
+@media (forced-colors: active) {
+  progress {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+  progress::-webkit-progress-value {
+    background: CanvasText;
+  }
+  progress::-moz-progress-bar {
+    background: CanvasText;
+  }
+}
+
+/* Everything that opens carries the same arrow in the same place. */
+summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::before {
+  content: '';
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--ink-3);
+  mask: var(--chevron) center / contain no-repeat;
+  transition: transform 180ms var(--ease);
+}
+details[open] > summary::before {
+  transform: rotate(90deg);
+}
+summary:hover::before {
+  background: var(--accent);
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: var(--pad);
+  box-shadow: var(--shadow);
+}
+/* The rows of a list and the sections of a card go from side to side of it. */
+.panel .rows {
+  margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad));
+}
+.panel .rows > * {
+  padding: 12px var(--pad);
+  border-top: 1px solid var(--line);
+}
+.panel .rows:not(:last-child) {
+  margin-bottom: 0;
+}
+.panel.stack > .rows:has(+ .foot) {
+  margin-bottom: -16px;
+}
+/* What to do with all of it, at the foot of the card. */
+.panel .foot {
+  margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad));
+  padding: 14px var(--pad);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 11px 11px;
+  background: var(--sunken);
+}
+.stack {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.stack.tight {
+  gap: 8px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.between {
+  justify-content: space-between;
+}
+.lead {
+  color: var(--ink-2);
+  max-width: 76ch;
+}
+/* Text that brings its own line breaks, from the server. */
+.lines {
+  white-space: pre-line;
+}
+.muted {
+  color: var(--ink-2);
+}
+.small {
+  font-size: 13px;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+}
+/* Figures of the card in one strip: a label, the number, and what it is measured against. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 0;
+}
+.figures > div {
+  padding: 0 var(--pad);
+  border-left: 1px solid var(--line);
+}
+.figures > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.figures dt,
+.figures .ref {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+.figures dd {
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 590;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+}
+.figures .ref {
+  color: var(--ink-3);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.scroll-x {
+  overflow-x: auto;
+  scroll-padding-inline: 16px;
+}
+.panel .scroll-x {
+  margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad));
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th {
+  text-align: left;
+  font-weight: 480;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+th,
+td {
+  padding: 12px 16px 12px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+th {
+  padding-block: 8px;
+  background: var(--sunken);
+  border-top: 1px solid var(--line);
+}
+.scroll-x :is(th, td):first-child {
+  padding-left: var(--pad);
+}
+.scroll-x :is(th, td):last-child {
+  padding-right: var(--pad);
+}
+tbody tr:last-child > * {
+  border-bottom: 0;
+}
+/* Cards to choose one of: what their number divides evenly into. */
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 16px;
+}
+.choices:has(> :nth-child(2)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.choices:has(> :nth-child(3)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.choices:has(> :nth-child(4)) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.choices:has(> :nth-child(5)) {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+@container page (min-width: 760.02px) and (max-width: 1360px) {
+  .choices:has(> :nth-child(4)):not(:has(> :nth-child(5))) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container page (max-width: 1000px) {
+  .choices:is(:has(> :nth-child(5)), :has(> :nth-child(3)):not(:has(> :nth-child(4)))) {
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container page (max-width: 760px) {
+  .choices:has(> :nth-child(n)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* What the chosen one does, thing by thing. */
+.does > .rows > li {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 8px 24px;
+}
+.does .what {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: start;
+  gap: 0 10px;
+  font-weight: 560;
+}
+.does .what .small {
+  font-weight: 400;
+}
+.does .what > svg {
+  color: var(--accent);
+}
+@container page (max-width: 760px) {
+  .does > .rows > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* What belongs together, named as in the rest of the family. The strokes are this product's:
+   the slices of a card. */
+.section-tag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  font: 500 12px/16px var(--mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.section-tag::before {
+  content: '';
+  width: 11px;
+  height: 9px;
+  background: repeating-linear-gradient(90deg, currentColor 0 1.5px, transparent 1.5px 4.75px);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* What takes the focus is not left under what stays on screen. */
+:root {
+  scroll-padding: calc(var(--top) + 16px + var(--said, 0px)) 0 88px;
+}
+@media (max-width: 860px) {
+  :root {
+    --top: 52px;
+    scroll-padding-top: calc(120px + var(--said, 0px)); /* the cards take a line of their own there */
+  }
+}
+@media (max-width: 640px) {
+  :root {
+    --pad: 16px;
+    scroll-padding-bottom: 136px;
+  }
+}
+/* There only what went wrong stays on screen: see App and Firmware. */
+@media (max-width: 860px) and (max-height: 480px) {
+  :root {
+    scroll-padding-block: calc(16px + var(--said, 0px)) 16px;
+  }
+}
+/* The room is that of the page, which next to the menu is not that of the window. */
+@container page (max-width: 760px) {
+  .figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .figures > div:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .figures > div:nth-child(even) {
+    padding-right: 0;
+  }
+}
+/* With the system's own colours, a fill does not say what is chosen. */
+@media (forced-colors: active) {
+  summary::before {
+    background: ButtonText;
+  }
+  input:is([type='checkbox'], [type='radio'], [type='range']) {
+    appearance: auto;
+  }
+  input:is([type='checkbox'], [type='radio'])::before {
+    content: none;
+  }
+  /* Not the same frame as the chosen one. */
+  .segmented button:focus-visible {
+    outline: 3px solid CanvasText;
+    outline-offset: -3px;
+  }
+  /* Firefox does not bring its own track back. */
+  input[type='range']::-moz-range-track {
+    height: 6px;
+    border: 1px solid ButtonText;
+    border-radius: 3px;
+  }
+  input[type='range']::-moz-range-progress {
+    height: 6px;
+    background: Highlight;
+  }
+  svg text {
+    fill: CanvasText !important;
+  }
+  :is([aria-pressed='true'], [aria-current='page']):not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+/* A finger needs more room than a pointer. */
+@media (pointer: coarse) {
+  .btn,
+  .btn.small,
+  .field {
+    min-height: 44px;
+  }
+  input[type='range'] {
+    height: 44px;
+  }
+  summary {
+    min-height: 44px;
+  }
+  /* Smaller than this, a phone zooms in when the field takes the focus. */
+  .field {
+    font-size: 16px;
+  }
+  .segmented button {
+    min-height: 38px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

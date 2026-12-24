@@ -1,0 +1,68 @@
+# Cefiro GPU Manager en TrueNAS / on TrueNAS
+#
+# ES  1. Crea un dataset solo para Cefiro, sin cifrar (o que se desbloquee solo) y que
+#        permita ejecutar programas. Tiene que ser de root y que solo root pueda
+#        escribir, también en las carpetas de encima: el NAS ejecuta como root lo que
+#        Cefiro guarda ahí. No uses el ajuste "Apps" ni lo compartas por SMB o NFS.
+#        Cambia aquí /mnt/tank/cefiro-gpu-manager por su ruta, en los DOS sitios.
+#     2. Apps > Discover Apps > menú de tres puntos > Install via YAML, y pega esto.
+#     3. La contraseña del primer arranque sale en el registro de la app.
+#
+# EN  1. Create a dataset just for Cefiro, not encrypted (or unlocked by itself) and
+#        that allows running programs. Root must own it and be the only one who can
+#        write, in the folders above it too: the NAS runs as root what Cefiro keeps
+#        there. Do not use the "Apps" preset and do not share it over SMB or NFS.
+#        Replace /mnt/tank/cefiro-gpu-manager with its path, in BOTH places.
+#     2. Apps > Discover Apps > three-dot menu > Install via YAML, and paste this.
+#     3. The first start prints the password in the app's log.
+
+services:
+  cefiro-gpu-manager:
+    image: ghcr.io/cefiro-labs/cefiro-gpu-manager:latest
+
+    # ES  Cefiro administra la tarjeta como root del NAS. Por eso necesita estos dos.
+    # EN  Cefiro manages the card as the NAS's root. That is why it needs these two.
+    privileged: true
+    pid: host
+
+    # ES  Pon delante la IP del NAS en tu red ("192.168.1.10:8650:8650") para que no
+    #     responda en ninguna otra. Quien entra en Cefiro es root en el NAS: nunca lo
+    #     abras a internet. Si ya usas ese puerto, cambia el primer 8650 por otro.
+    # EN  Put the NAS's LAN address in front ("192.168.1.10:8650:8650") so that it
+    #     answers on no other. Whoever gets into Cefiro is root on the NAS: never open it
+    #     to the internet. If the port is taken, change the first 8650.
+    ports:
+      - "8650:8650"
+
+    environment:
+      # ES  "1" = solo mirar. Déjalo así la primera vez; ponlo a "0" para hacer cambios.
+      # EN  "1" = look only. Leave it for the first time; set it to "0" to make changes.
+      CEFIRO_GPU_MANAGER_READONLY: "1"
+      # ES  TrueNAS repone su sistema en cada actualización, así que lo que debe
+      #     ejecutarse al arrancar se guarda en tu dataset. La misma ruta que en /data.
+      # EN  TrueNAS replaces its system on every update, so what has to run at boot is
+      #     kept in your dataset. The same path as in /data.
+      CEFIRO_GPU_MANAGER_HOST_DATA: /mnt/tank/cefiro-gpu-manager
+      # ES  Opcional, 10 caracteres o más. Un "$" se escribe "$$". Solo cuenta cuando
+      #     cambia: si luego la cambias en la web, vale la de la web.
+      # EN  Optional, 10 characters or more. Write "$" as "$$". It only counts when it
+      #     changes: if you change the password later in the web page, that one stands.
+      # CEFIRO_GPU_MANAGER_PASSWORD: ""
+      # ES  Opcional. Firmware y drivers nuevos: auto (los descarga, nunca los instala; por
+      #     defecto), notify (solo avisa) u off (no pregunta a nadie).
+      # EN  Optional. New firmware and drivers: auto (downloads them, never installs them;
+      #     the default), notify (only tells you) or off (asks nobody).
+      # CEFIRO_GPU_MANAGER_DOWNLOADS: "notify"
+
+    volumes:
+      - /dev:/dev
+      - /sys:/sys
+      - /sys/kernel/debug:/sys/kernel/debug:rslave
+      - /mnt/tank/cefiro-gpu-manager:/data
+
+    restart: unless-stopped
+    # ES  Cortar una escritura de firmware puede dejar la tarjeta inservible: Cefiro
+    #     termina antes de parar.
+    # EN  Cutting a firmware write short can leave the card unusable: Cefiro finishes
+    #     before it stops.
+    stop_grace_period: 70m

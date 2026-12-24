@@ -1,0 +1,23 @@
+[Unit]
+Description=Cefiro GPU Manager: web UI for Intel Arc Pro B50/B60/B70
+After=network.target
+
+# No sandboxing (PrivateTmp=, ProtectSystem=...): it would give Cefiro a mount
+# namespace of its own, and it would conclude that it runs inside a container.
+[Service]
+Type=exec
+ExecStart=/opt/cefiro-gpu-manager/bin/cefiro-gpu-manager serve
+Environment=PATH=/opt/cefiro-gpu-manager/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=CEFIRO_GPU_MANAGER_LISTEN=127.0.0.1:8650 CEFIRO_GPU_MANAGER_DATA=/var/lib/cefiro-gpu-manager
+EnvironmentFile=-/etc/cefiro-gpu-manager/web.env
+StateDirectory=cefiro-gpu-manager
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5
+# A firmware write must not be cut short. Only Cefiro gets the signal, never the
+# igsc it started, and it has time to finish.
+KillMode=process
+TimeoutStopSec=70min
+
+[Install]
+WantedBy=multi-user.target
