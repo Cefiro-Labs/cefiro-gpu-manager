@@ -75,7 +75,8 @@ var tools = []*imageTool{
 		rebuild: onHost("dracut", "-f", "--regenerate-all"),
 		lister:  "lsinitrd",
 		images: func(h host.Host) []string {
-			return append(versioned("/boot", "initramfs-", ".img")(h), versioned("/boot", "initrd.img-", "")(h)...)
+			return slices.Concat(versioned("/boot", "initramfs-", ".img")(h), versioned("/boot", "initrd.img-", "")(h),
+				versioned("/boot", "initrd-", "")(h)) // SUSE
 		},
 		files: func(es []entry) []file {
 			setup := "#!/bin/bash\n# Managed by cefiro-gpu-manager.\ncheck() { return 0; }\ndepends() { return 0; }\n"

@@ -98,9 +98,6 @@ func (s *Server) routes(m *http.ServeMux) {
 		}
 		return s.tele.History(g.BDF, time.Duration(n)*time.Minute), nil
 	}))
-	m.HandleFunc("POST /api/gpus/{bdf}/refresh", card(func(r *http.Request, g *model.GPU) (any, error) {
-		return nil, s.tele.Refresh(r.Context(), g.BDF)
-	}))
 	m.HandleFunc("GET /api/gpus/{bdf}/firmware", card(func(r *http.Request, g *model.GPU) (any, error) {
 		return s.fw.State(r.Context(), g, r.URL.Query().Get("refresh") != ""), nil
 	}))
@@ -152,7 +149,6 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/firmware/sources", handle(func(*http.Request) (any, error) { return s.fw.Sources(), nil }))
 
 	m.HandleFunc("GET /api/downloads", handle(func(r *http.Request) (any, error) { return s.downloads.State(r.Context()), nil }))
-	m.HandleFunc("POST /api/downloads/look", handle(func(*http.Request) (any, error) { return nil, s.downloads.Look() }))
 	m.HandleFunc("DELETE /api/downloads/drivers/{id}", handle(func(r *http.Request) (any, error) { return nil, s.downloads.Drop(r.PathValue("id")) }))
 	m.HandleFunc("POST /api/downloads/drivers/{id}/link", handle(func(r *http.Request) (any, error) { return nil, s.downloads.Share(r.PathValue("id"), true) }))
 	m.HandleFunc("DELETE /api/downloads/drivers/{id}/link", handle(func(r *http.Request) (any, error) { return nil, s.downloads.Share(r.PathValue("id"), false) }))

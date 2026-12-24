@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -127,7 +128,7 @@ func (m *machine) serviceState() model.ServiceState {
 	}
 	for _, g := range m.gpus {
 		for _, c := range m.unitConflicts(g) {
-			if c.unit != "" {
+			if c.unit != "" && c.makes == model.ModeSRIOV {
 				s.Legacy = c.unit
 			}
 		}
@@ -416,10 +417,25 @@ func PlanService(ctx context.Context, h host.Host, info model.HostInfo, install 
 		if len(tuned) > 0 {
 			p.Changes = append(p.Changes, plan.Change{Label: i18n.T("Frecuencia, consumo y ventilador", "Clock, power and fan"), Before: list(tuned), After: i18n.T("Los de fábrica tras cada arranque", "Factory values after every boot"), Effect: plan.Loss})
 		}
-		for _, u := range m.idleUnits() {
-			c.legacyNotice(plan.Notice{Level: plan.Info, Title: i18n.F("%s sigue desactivado", "%s is still disabled", u),
-				Body: i18n.T("Es el servicio que repartía la tarjeta antes que Cefiro. No lo vuelvo a activar por mi cuenta.", "It is the service that split the card before Cefiro. I do not enable it again on my own."),
-				Fix:  i18n.F("Para volver a usarlo: systemctl enable %s", "To use it again: systemctl enable %s", u)}, u)
+		for _, u := range m.idle {
+			body, about := i18n.T("Puede que decidiera sobre la tarjeta antes que Cefiro.", "It may have decided about the card before Cefiro."), path.Ext(u.name) == ".service" // by its name
+			for _, g := range m.gpus {
+				switch makes, sure := m.does(u, g); {
+				case !sure:
+					continue
+				case makes == model.ModeSRIOV:
+					body = i18n.T("Es lo que repartía la tarjeta antes que Cefiro.", "It is what split the card before Cefiro.")
+				default:
+					body = i18n.T("Es lo que daba la tarjeta a una VM antes que Cefiro.", "It is what gave the card to a VM before Cefiro.")
+				}
+				about = true
+			}
+			if !about {
+				continue
+			}
+			c.legacyNotice(plan.Notice{Level: plan.Info, Title: i18n.F("%s sigue desactivado", "%s is still disabled", u.name),
+				Body: i18n.T(body.ES+" No lo vuelvo a activar por mi cuenta.", body.EN+" I do not enable it again on my own."),
+				Fix:  i18n.T("Para volver a usarlo: "+u.on.ES, "To use it again: "+u.on.EN)}, u.name)
 		}
 		c.uninstall(self)
 		return p, nil
@@ -444,6 +460,7 @@ func PlanService(ctx context.Context, h host.Host, info model.HostInfo, install 
 		}
 	}
 	c.stopOthers()
+	c.takenAway(cfg)
 	c.unsplit(cfg)
 	if err := c.install(self, cfg); err != nil {
 		return nil, err
@@ -459,15 +476,35 @@ func PlanService(ctx context.Context, h host.Host, info model.HostInfo, install 
 func (c *change) stopOthers() {
 	for _, g := range c.m.gpus {
 		for _, k := range c.m.unitConflicts(g) {
-			if k.unit == "" || slices.Contains(c.units, k.unit) {
+			if k.unit == "" || k.makes != model.ModeSRIOV || slices.Contains(c.units, k.unit) {
 				continue
 			}
 			c.units = append(c.units, k.unit)
 			c.legacyNotice(plan.Notice{Level: plan.Warn, Ack: true,
 				Title: i18n.F("%s dejará de ejecutarse al arrancar", "%s will no longer run at boot", k.unit),
-				Body: i18n.F("Ya hay un servicio que reparte la tarjeta en cada arranque, y dos a la vez se estorban: el segundo encuentra la tarjeta repartida y falla. Solo se desactiva; %s y sus scripts se quedan donde están, y su reparto no se copia a Cefiro.",
-					"A service that splits the card at every boot already exists, and two of them get in each other's way: the second one finds the card already split and fails. It is only disabled; %s and its scripts stay where they are, and its settings are not copied to Cefiro.", k.File),
-				Fix: i18n.F("Para volver atrás: systemctl enable %s", "To go back: systemctl enable %s", k.unit)}, k.unit)
+				Body: i18n.F("Ya hay un servicio que reparte la tarjeta en cada arranque, y dos a la vez se estorban: el segundo encuentra la tarjeta repartida y falla. Solo se desactiva; %s y sus scripts se quedan donde están, y su reparto no se copia a Cefiro."+alsoStops.ES,
+					"A service that splits the card at every boot already exists, and two of them get in each other's way: the second one finds the card already split and fails. It is only disabled; %s and its scripts stay where they are, and its settings are not copied to Cefiro."+alsoStops.EN, k.File),
+				Fix: i18n.T("Para volver atrás: "+c.m.rival(k.unit).on.ES, "To go back: "+c.m.rival(k.unit).on.EN)}, k.unit)
+		}
+	}
+}
+
+// takenAway warns about the cards that would not be split because something else gives them
+// to a VM. Only choosing the mode disables it.
+func (c *change) takenAway(cfg *config.Config) {
+	for _, g := range c.m.gpus {
+		if k := cfg.Cards[g.BDF]; k == nil || !k.Matches(g) || k.Mode != model.ModeSRIOV {
+			continue
+		}
+		for _, k := range c.m.unitConflicts(g) {
+			if k.unit == "" || k.makes != model.ModeVFIO {
+				continue
+			}
+			c.p.Notice(plan.Notice{Code: "taken-" + g.BDF, Level: plan.Warn, Ack: true,
+				Title: i18n.F("%s seguirá quitándole la tarjeta a xe", "%s will still take the card away from xe", k.unit),
+				Body:  i18n.F("Se la da a una VM en cada arranque, así que %s (%s) no quedará repartida.", "It gives it to a VM at every boot, so %s (%s) will not end up split.", g.Model, g.BDF),
+				Fix:   i18n.T("Vuelve a elegir «Repartida para varias VM» en la página Arranque: ese plan lo desactiva.", "Choose \"Split for several VMs\" again on the Boot page: that plan disables it.")})
+			break
 		}
 	}
 }
@@ -507,17 +544,6 @@ func (c *change) unsplit(cfg *config.Config) {
 			"On this system Cefiro cannot change the boot mode. After every restart, apply the split again on the Partitions page.")
 	}
 	c.p.Notice(n)
-}
-
-// idleUnits are the other provisioners, once disabled.
-func (m *machine) idleUnits() []string {
-	var out []string
-	for _, p := range host.Glob(m.h, unitDir, "arc-*.service") {
-		if n := filepath.Base(p); !m.enabled(n) {
-			out = append(out, n)
-		}
-	}
-	return out
 }
 
 // nothingToDo says so when everything was already in place.

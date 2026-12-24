@@ -143,7 +143,7 @@ func awaited(h host.Host, g *model.GPU, driver string) *Preset {
 	if last <= len(g.VFs) {
 		return nil
 	}
-	c := model.SRIOVConfig{HostQuantumMS: QuantumUnit, HostTimeoutUS: shortCutoff}
+	c := model.SRIOVConfig{HostQuantumMS: QuantumUnit, HostTimeoutUS: shortCutoff, PaceMS: QuantumUnit}
 	var vram []int64
 	if d := g.SRIOV.Desired; d != nil && len(d.VFs) >= last && len(d.VFs) <= g.TotalVFs {
 		c = *d
@@ -201,7 +201,7 @@ func Presets(h host.Host, g *model.GPU) []Preset {
 		if vram == nil {
 			return
 		}
-		c := model.SRIOVConfig{HostQuantumMS: QuantumUnit, HostTimeoutUS: shortCutoff}
+		c := model.SRIOVConfig{HostQuantumMS: QuantumUnit, HostTimeoutUS: shortCutoff, PaceMS: QuantumUnit}
 		for i, q := range vram {
 			c.VFs = append(c.VFs, model.VFConfig{VRAMMiB: q, QuantumMS: QuantumUnit * turn(i), TimeoutUS: cutoff(i), Driver: driver})
 		}

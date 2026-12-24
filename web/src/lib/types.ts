@@ -1,7 +1,7 @@
 // Mirrors internal/model/model.go and internal/plan/{plan,engine}.go.
 export interface Text { es: string; en: string }
 
-export type Platform = 'proxmox' | 'truenas' | 'unraid' | 'debian' | 'fedora' | 'arch' | 'other'
+export type Platform = 'proxmox' | 'truenas' | 'unraid' | 'debian' | 'fedora' | 'suse' | 'arch' | 'other'
 export type Mode = 'xe' | 'sriov' | 'vfio' | 'none'
 export type Component = 'fwcode' | 'fwdata' | 'opromcode' | 'opromdata'
 
@@ -48,7 +48,7 @@ export interface SRIOVState {
   broken?: boolean
 }
 /** noted: Cefiro saved it on its own, and nobody has applied it since. */
-export interface SRIOVConfig { vfs: VFConfig[]; hostQuantumMs: number; hostTimeoutUs: number; noted?: boolean }
+export interface SRIOVConfig { vfs: VFConfig[]; hostQuantumMs: number; hostTimeoutUs: number; paceMs?: number; noted?: boolean }
 export interface VFConfig { vramMib: number; quantumMs: number; timeoutUs: number; driver: 'vfio-pci' | 'xe' | 'none'; label: string }
 export interface Preset { id: string; title: Text; body: Text; note: Text; config: SRIOVConfig }
 
@@ -118,7 +118,7 @@ export interface Source { id: string; name: string; bytes: number; date: string;
 export type DownloadMode = 'auto' | 'notify' | 'off'
 /** What Cefiro looks for and downloads by itself. */
 export interface Downloads {
-  mode: DownloadMode; looking: boolean; looks: Look[]; missing: Missing[]; drivers: GuestDriver[]
+  mode: DownloadMode; looks: Look[]; missing: Missing[]; drivers: GuestDriver[]
   vms: { name: string; gpu: string; whole: boolean }[]; system: SystemDrivers
 }
 export interface Look {
@@ -156,7 +156,7 @@ export interface KernelParam {
 export interface BootCard { bdf: string; now: Mode; next: Mode; ours?: boolean; conflicts: Conflict[] | null; profiles: BootProfile[] }
 export interface BootProfile {
   mode: Mode; blocked?: boolean; why: Text; fix: Text; page?: string; needsSplit?: boolean
-  options: { param: string; on: boolean; set: boolean; why: Text }[]
+  options: { param: string; title: Text; on: boolean; set: boolean; why: Text }[]
 }
 export interface Conflict { file: string; line: string; explain: Text; splits?: boolean; harmless?: boolean }
 export interface ServiceState { installed: boolean; enabled: boolean; failed: boolean; outdated: boolean; legacy?: string }

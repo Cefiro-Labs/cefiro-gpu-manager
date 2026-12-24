@@ -81,8 +81,7 @@ saber dónde va una frase es: **si alguien no la lee, ¿puede perder algo o qued
 - Una tarjeta por pregunta, con la medida de ahora en grande y la línea debajo. Se puede ampliar.
 - **Se suaviza el dibujo, no el dato.** Cada punto es la media de sus vecinos, más o menos una centésima del periodo a cada
   lado. El recuadro que sale al pasar por encima dice entre qué valores se ha movido, y la cifra grande es siempre la última lectura,
-  sea cual sea el periodo, o «–» si ahora no se está midiendo. Los límites y lo que va a saltos no se suavizan. Se quita con
-  «Suavizar las líneas».
+  sea cual sea el periodo, o «–» si ahora no se está midiendo. Los límites y lo que va a saltos no se suavizan.
 - Donde cada punto es una lectura (5 y 15 minutos), hasta dos que faltan se unen; más, es un corte y se ve. En los periodos
   largos un punto junta varias lecturas y no se une nada.
 - Con dos líneas o más hay leyenda con su valor. Nunca dos escalas en una gráfica.

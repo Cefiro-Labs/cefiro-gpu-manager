@@ -26,6 +26,9 @@ func normalize(c model.SRIOVConfig) (model.SRIOVConfig, error) {
 		return c, i18n.Err("El reparto está vacío: añade al menos una partición. Para quitarlas todas, usa «Quitar el reparto».",
 			"The split is empty: add at least one partition. To remove them all, use \"Remove the split\".")
 	}
+	if c.PaceMS < 0 || c.PaceMS > maxQuantumMS {
+		c.PaceMS = 0 // it is only for the page, which finds another
+	}
 	for fn := 0; fn <= len(c.VFs); fn++ {
 		eq, pt := turns(c, fn)
 		if eq < 0 || eq > maxQuantumMS || pt < 0 || pt > maxTimeoutUS {

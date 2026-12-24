@@ -639,6 +639,24 @@ func TestEachSystemItsOwn(t *testing.T) {
 		{model.Debian, manual("grub"), "driver.bound", "/etc/default/grub", "página Arranque"},
 		{model.Arch, manual(""), "driver.bound", "gestor de arranque", "grub"},
 		{model.Fedora, func(s *setup) { manual("grub")(s); s.h.Set("/run/ostree-booted", "") }, "driver.bound", "rpm-ostree kargs --delete=nomodeset", "grub"},
+		{model.SUSE, func(s *setup) { manual("grub")(s); s.h.Set("/usr/sbin/transactional-update", "") }, "driver.bound", "transactional-update grub.cfg", "grub2-mkconfig"},
+		{model.SUSE, func(s *setup) { manual("systemd-boot")(s); s.h.Set("/usr/bin/sdbootutil", "") }, "driver.bound", "sdbootutil update-all-entries", "gestor"},
+		{model.SUSE, func(s *setup) {
+			manual("systemd-boot")(s)
+			s.h.Set("/usr/bin/sdbootutil", "")
+			s.h.Set("/usr/sbin/transactional-update", "")
+		}, "driver.bound", "sdbootutil update-all-entries", "transactional"},
+		{model.SUSE, func(s *setup) {
+			manual("grub")(s)
+			s.h.Set("/usr/bin/sdbootutil", "")
+			s.h.Set("/usr/sbin/transactional-update", "")
+			s.h.Set("/boot/efi/loader/entries/opensuse-1.conf", "options quiet\n")
+		}, "driver.bound", "sdbootutil update-all-entries", "transactional"},
+		{model.SUSE, func(s *setup) {
+			manual("grub")(s)
+			s.h.Set("/usr/bin/sdbootutil", "")
+			s.h.Set("/usr/sbin/transactional-update", "")
+		}, "driver.bound", "transactional-update grub.cfg", "sdbootutil"},
 		{model.TrueNAS, dead(false), "driver.survivability", "otro Linux desde un USB", "instálalo"},
 		{model.Debian, dead(false), "driver.survivability", "instálalo antes", "USB"},
 		{model.Debian, dead(true), "driver.survivability", "fwupdmgr update", "instálalo"},

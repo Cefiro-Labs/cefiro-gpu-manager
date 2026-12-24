@@ -76,15 +76,13 @@ type Watcher struct {
 	// flashing tells whether the firmware of a card is being written.
 	flashing func(bdf string) bool
 
-	mu      sync.Mutex
-	mem     memory
-	forced  bool   // somebody has asked to look now
-	looking bool   // it is asking right now
-	job     string // the one under way that nobody asked for
-	item    string // what it brings
-	system  *platform.DriversState
-	asked   time.Time // when the system was
-	quiet   time.Time // until then the engine is for what somebody asks for
+	mu     sync.Mutex
+	mem    memory
+	job    string // the one under way that nobody asked for
+	item   string // what it brings
+	system *platform.DriversState
+	asked  time.Time // when the system was
+	quiet  time.Time // until then the engine is for what somebody asks for
 }
 
 // memory is what has to outlive a restart: above all when it asked for the last time,
@@ -189,25 +187,6 @@ func signal(c chan struct{}) {
 	}
 }
 
-// Look asks now, whatever the settings.
-func (w *Watcher) Look() error {
-	if w.o.Demo {
-		return i18n.Err("En la demo no se pregunta a nadie.", "The demo asks nobody.")
-	}
-	m := w.memory()
-	if last := m.LVFS.Tried; time.Since(last) < time.Minute {
-		return i18n.Err("Se acaba de mirar. Espera un minuto antes de repetirlo.", "It has just been looked at. Wait a minute before doing it again.")
-	}
-	if w.writing() {
-		return i18n.Err("Se está grabando el firmware de una tarjeta. Espera a que termine.", "A card's firmware is being written. Wait for it to finish.")
-	}
-	w.mu.Lock()
-	w.forced = true
-	w.mu.Unlock()
-	w.Poke()
-	return nil
-}
-
 // Run works until the context ends.
 func (w *Watcher) Run(ctx context.Context) {
 	defer close(w.done)
@@ -297,17 +276,13 @@ func (w *Watcher) lookAll(ctx context.Context) {
 	if w.writing() {
 		return
 	}
-	w.mu.Lock()
-	forced := w.forced
-	w.forced = false
-	w.mu.Unlock()
-	w.look(ctx, "LVFS", forced, func(m *memory) *look { return &m.LVFS }, w.askLVFS, func() bool {
+	w.look(ctx, "LVFS", func(m *memory) *look { return &m.LVFS }, w.askLVFS, func() bool {
 		mode, _ := w.o.Mode()
-		return mode != Off || forced
+		return mode != Off
 	})
-	w.look(ctx, "Intel", forced, func(m *memory) *look { return &m.Intel }, w.askIntel, func() bool {
+	w.look(ctx, "Intel", func(m *memory) *look { return &m.Intel }, w.askIntel, func() bool {
 		mode, intel := w.o.Mode()
-		return intel && (mode != Off || forced)
+		return intel && mode != Off
 	})
 }
 
@@ -536,9 +511,8 @@ func available(h host.Host) int64 {
 
 // State is all there is to show.
 type State struct {
-	Mode    string `json:"mode"`
-	Looking bool   `json:"looking"`
-	Looks   []Look `json:"looks"`
+	Mode  string `json:"mode"`
+	Looks []Look `json:"looks"`
 	// Missing suits the machine and is not at hand.
 	Missing []Item   `json:"missing"`
 	Drivers []Driver `json:"drivers"`
@@ -555,9 +529,6 @@ func (w *Watcher) State(ctx context.Context) State {
 	s := State{Mode: mode, Missing: w.missing(), Drivers: w.drivers(vms), VMs: vms, System: w.ask(ctx)}
 	m := w.memory()
 	s.Looks = []Look{m.LVFS.show("lvfs", mode != Off), m.Intel.show("intel", mode != Off && intel)}
-	w.mu.Lock()
-	s.Looking = w.looking || w.forced
-	w.mu.Unlock()
 	return s
 }
 

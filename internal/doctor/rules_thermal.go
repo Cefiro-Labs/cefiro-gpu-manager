@@ -135,7 +135,7 @@ func thermalIdle(e *env, g *model.GPU) []model.Check {
 	c.Status = warn
 	c.Title = F("La tarjeta gasta %.0f W sin hacer nada", "The card draws %.0f W doing nothing", w)
 	c.Detail = T("Lo normal en reposo son unos 5 a 20 W. Es un fallo conocido del firmware, sobre todo en la B60 y la B70: a veces se queda a medio dormir, con el ventilador alto y la temperatura congelada, hasta que recibe trabajo. También gasta más si tiene un modelo de IA cargado en la VRAM.", "Around 5 to 20 W is normal when idle. It is a known firmware bug, mostly on the B60 and B70: sometimes it stays half asleep, with the fan up and the temperature frozen, until it is given work. It also draws more with an AI model loaded in VRAM.")
-	fix := []i18n.Text{T("Pulsa «Refrescar sensores» en la página Monitor: la despierta un instante y suele bastar.", "Press \"Refresh sensors\" on the Monitor page: it wakes it for a moment and is usually enough.")}
+	fix := []i18n.Text{T("Suele quitarse al darle trabajo a la tarjeta, por ejemplo al usar una VM que la tenga.", "It usually goes away when the card is given work, for example by using a VM that has it.")}
 	if g.ASPM == "off" || g.ASPM == "L0s" {
 		fix = append(fix, T("En tu equipo influye además que ASPM, el ahorro de energía de la ranura, está desactivado en la BIOS.", "On your machine it also matters that ASPM, the slot's power saving, is off in the BIOS."))
 	}
@@ -155,7 +155,7 @@ func thermalSensor(e *env, g *model.GPU) []model.Check {
 	return one(model.Check{ID: "thermal.sensor", Area: "thermal", Status: info, Evidence: fmt.Sprintf("pkg: %.0f °C", t.C),
 		Title:  T("La temperatura de la GPU no es de ahora", "The GPU temperature is not current"),
 		Detail: T("Cuando la tarjeta descansa, su sensor principal se queda con el último valor, a veces durante horas. El ventilador se guía por ese mismo valor, así que puede sonar más de lo necesario. No es una avería.", "While the card rests, its main sensor keeps the last value, sometimes for hours. The fan follows that same value, so it may be louder than needed. It is not a fault."),
-		Fix:    T("Si quieres el valor real, pulsa «Refrescar sensores» en la página Monitor.", "If you want the real value, press \"Refresh sensors\" on the Monitor page.")})
+		Fix:    T("No hace falta que hagas nada: se actualiza cuando la tarjeta vuelve a trabajar.", "You do not need to do anything: it updates when the card works again.")})
 }
 
 func thermalASPM(e *env, g *model.GPU) []model.Check {

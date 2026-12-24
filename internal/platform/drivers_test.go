@@ -30,6 +30,7 @@ const (
 	pve     = "PRETTY_NAME=\"Debian GNU/Linux 13 (trixie)\"\nID=debian\nVERSION_CODENAME=trixie\n"
 	pve8    = "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nID=debian\nVERSION_CODENAME=bookworm\n"
 	noble   = "PRETTY_NAME=\"Ubuntu 24.04.4 LTS\"\nVERSION_ID=\"24.04\"\nID=ubuntu\nID_LIKE=debian\nVERSION_CODENAME=noble\n"
+	leap    = "PRETTY_NAME=\"openSUSE Leap 16.0\"\nVERSION_ID=\"16.0\"\nID=\"opensuse-leap\"\nID_LIKE=\"suse opensuse\"\n"
 	noble26 = "PRETTY_NAME=\"Ubuntu 26.04.1 LTS\"\nVERSION_ID=\"26.04\"\nID=ubuntu\nID_LIKE=debian\n"
 )
 
@@ -68,10 +69,12 @@ func TestDrivers(t *testing.T) {
 		{"apt says nothing", pve, model.Proxmox, "\n", now, 0, false, "does not know", "nothing newer than", nil},
 		{"TrueNAS", "", model.TrueNAS, entry("linux-image-amd64", "1", "2", true), now, 0, false, "System → Update", "apt", nil},
 		{"Unraid", "", model.Unraid, "", now, 0, false, "Tools → Update OS", "apt", nil},
-		{"Fedora", "", model.Fedora, "", now, 0, false, "does not check on this system", "apt", []string{"dnf upgrade --refresh"}},
-		{"Arch", "", model.Arch, "", now, 0, false, "does not check on this system", "apt", []string{"pacman -Syu"}},
-		{"Manjaro", "PRETTY_NAME=\"Manjaro Linux\"\nID=manjaro\nID_LIKE=arch\n", model.Arch, "", now, 0, false, "normal updates", "apt", nil},
-		{"RHEL", "PRETTY_NAME=\"Red Hat Enterprise Linux 10\"\nID=rhel\n", model.Fedora, "", now, 0, false, "normal updates", "apt", nil},
+		{"Fedora", "", model.Fedora, "", now, 3, true, "newer version of \"intel-gpu-firmware\"", "apt", []string{"dnf upgrade --refresh intel-gpu-firmware; dracut -f --regenerate-all"}},
+		{"openSUSE Tumbleweed", "", model.SUSE, "", now, 2, true, "newer version of \"kernel-firmware-i915\"", "apt", []string{"zypper refresh; zypper dup"}},
+		{"openSUSE Leap", leap, model.SUSE, "", now, 2, true, "It is what zypper knew", "apt", []string{"zypper refresh; zypper update kernel-firmware-i915"}},
+		{"Arch", "", model.Arch, "", now, 2, true, "newer version of \"linux-firmware-intel\"", "apt", []string{"pacman -Syu"}},
+		{"Manjaro", "PRETTY_NAME=\"Manjaro Linux\"\nID=manjaro\nID_LIKE=arch\n", model.Arch, "", now, 2, true, "newer version", "pacman -S", nil},
+		{"RHEL", "PRETTY_NAME=\"Red Hat Enterprise Linux 10\"\nID=rhel\n", model.Fedora, "", now, 3, true, "newer version", "apt", []string{"dnf upgrade --refresh intel-gpu-firmware; dracut -f --regenerate-all"}},
 		{"another one", "", model.OtherOS, "", now, 0, false, "normal updates", "apt", nil},
 	} {
 		h := sim.New(sim.Options{Platform: c.p})
@@ -119,7 +122,7 @@ func TestDriversSeparate(t *testing.T) {
 
 // The simulator answers as the real one, and somebody has something to see in it.
 func TestDriversInTheDemo(t *testing.T) {
-	for p, want := range map[model.Platform]int{model.Proxmox: 3, model.Debian: 2} {
+	for p, want := range map[model.Platform]int{model.Proxmox: 3, model.Debian: 2, model.Fedora: 3, model.SUSE: 2, model.Arch: 2} {
 		d := Drivers(t.Context(), sim.Demo(p))
 		f, ok := d.Files()
 		if len(d.Packages) != want || !d.Newer || !ok || !f.Newer() || strings.Contains(d.How.EN, "apt knew") {
@@ -142,10 +145,95 @@ func TestDriversStuck(t *testing.T) {
 	}
 }
 
+// What the real tools answer, and what is made of it. The rest of their answers is in the
+// simulator.
+func TestOtherTools(t *testing.T) {
+	const dnf5 = "\nUpgrades\nkernel-core.x86_64        7.3.11-200.fc45   updates\nlinux-firmware.noarch     1:20261117-1.fc45 updates\n"
+	for _, c := range []struct {
+		name, tool, out, err string
+		p                    model.Platform
+		code                 int
+		newer                string // package and version, "" for none
+		says                 string
+		commands             []string
+	}{
+		{"dnf, a heading and an epoch", "dnf", dnf5, "", model.Fedora, 100, "linux-firmware 20261117-1.fc45", "newer version of \"linux-firmware\" and \"kernel-core\"", []string{"dnf upgrade --refresh; dracut -f --regenerate-all"}},
+		{"dnf, only the kernel", "dnf", "kernel-core.x86_64 7.3.11-200.fc45 updates\n", "", model.Fedora, 100, "kernel-core 7.3.11-200.fc45", "newer version of \"kernel-core\"", []string{"dnf upgrade --refresh"}},
+		{"dnf, only the files", "dnf", "linux-firmware.noarch 1:20261117-1.fc45 updates\n", "", model.Fedora, 100, "linux-firmware 20261117-1.fc45", "newer version of \"linux-firmware\"", []string{"dnf upgrade --refresh linux-firmware; dracut -f --regenerate-all"}},
+		{"dnf, nothing", "dnf", "", "", model.Fedora, 0, "", "dnf proposes nothing newer", []string{"dnf check-update --refresh"}},
+		{"dnf without its lists", "dnf", "", "Error: Cache-only enabled but no cache for 'baseos'", model.Fedora, 1, "", "dnf does not have the list", []string{"dnf check-update --refresh"}},
+		{"zypper, nothing", "zypper", "<stream>\n<update-status version=\"0.6\">\n<update-list>\n</update-list>\n</update-status>\n</stream>", "", model.SUSE, 0, "", "zypper dup proposes nothing newer", []string{"zypper refresh"}},
+		{"zypper, a patch is not a package", "zypper", "<update-status><update kind=\"patch\" name=\"kernel-default\" edition=\"9\" ></update></update-status>", "", model.SUSE, 0, "", "proposes nothing newer", []string{"zypper refresh"}},
+		{"zypper without repositories", "zypper", "<stream><message type=\"warning\">No repositories defined.</message></stream>", "", model.SUSE, 6, "", "zypper does not have the list", []string{"zypper refresh"}},
+		{"zypper is busy", "zypper", "", "System management is locked", model.SUSE, 7, "", "zypper does not have the list", []string{"zypper refresh"}},
+		{"pacman, nothing", "pacman", "", "", model.Arch, 1, "", "pacman proposes nothing newer", []string{"pacman -Syu"}},
+	} {
+		h := sim.New(sim.Options{Platform: c.p})
+		h.Handle(c.tool, func(_ context.Context, k host.Cmd) (host.Result, error) {
+			if k.Args[0] == "-Q" {
+				return sim.OK("linux 7.3.10.arch1-1\n")
+			}
+			return host.Result{Code: c.code, Stdout: c.out, Stderr: c.err}, nil
+		})
+		d := Drivers(t.Context(), host.ReadOnly(h))
+		got := ""
+		for _, p := range d.Packages {
+			if p.Newer() && got == "" {
+				got = p.Name + " " + p.Candidate
+			}
+		}
+		if got != c.newer || !strings.Contains(d.How.EN, c.says) || !slices.Equal(d.Commands, c.commands) {
+			t.Errorf("%s: %+v", c.name, d)
+		}
+	}
+	h := sim.New(sim.Options{Platform: model.SUSE})
+	h.Set("/usr/sbin/transactional-update", "")
+	if d := Drivers(t.Context(), h); len(d.Packages) > 0 || len(d.Commands) > 0 || !strings.Contains(d.How.EN, "does not check") {
+		t.Errorf("a system that is replaced whole: %+v", d)
+	}
+}
+
+func TestReinstall(t *testing.T) {
+	for p, want := range map[model.Platform]string{
+		model.Fedora: "dnf reinstall ", model.SUSE: "zypper install --force kernel-firmware-i915", model.Arch: "pacman -S ", model.Proxmox: "apt update; apt install --reinstall ",
+	} {
+		for _, release := range []string{"", leap} {
+			if release != "" && p != model.SUSE {
+				continue
+			}
+			h := sim.New(sim.Options{Platform: p})
+			if release != "" {
+				h.Set("/etc/os-release", release)
+			}
+			if f, ok := Drivers(t.Context(), h).Files(); !ok || !strings.HasPrefix(f.Reinstall(), want) {
+				t.Errorf("%s: %t %q", p, ok, f.Reinstall())
+			}
+		}
+	}
+}
+
+// zypper downloads what it has never read, whatever it is told.
+func TestZypperWithoutItsLists(t *testing.T) {
+	h := sim.New(sim.Options{Platform: model.SUSE})
+	h.Set("/etc/zypp/repos.d/a.repo", "[openSUSE:repo-oss]\nenabled=1\nbaseurl=http://x\n[debug]\nenabled=0\n")
+	asked := 0
+	h.Handle("zypper", func(context.Context, host.Cmd) (host.Result, error) {
+		asked++
+		return sim.OK("<update-status></update-status>")
+	})
+	if d := Drivers(t.Context(), h); asked != 0 || !strings.Contains(d.How.EN, "does not have the list") || !slices.Equal(d.Commands, []string{"zypper refresh"}) {
+		t.Errorf("%d %+v", asked, d)
+	}
+	h.Set("/var/cache/zypp/solv/openSUSE:repo-oss/solv", "x")
+	if d := Drivers(t.Context(), h); asked != 1 || !strings.Contains(d.How.EN, "proposes nothing newer") {
+		t.Errorf("%d %+v", asked, d)
+	}
+}
+
 func TestPolicy(t *testing.T) {
 	names := []string{"pve-firmware", "linux-generic", "linux-firmware"}
 	good := entry("linux-generic", "7.0.0-50.50", "7.0.0-56.56", true) + entry("pve-firmware", "3.18-9", "3.18-9", false) + entry("other", "1", "2", true)
-	want := []Package{{"pve-firmware", "3.18-9", "3.18-9", false}, {"linux-generic", "7.0.0-50.50", "7.0.0-56.56", true}}
+	want := []Package{{"pve-firmware", "3.18-9", "3.18-9", false, ""}, {"linux-generic", "7.0.0-50.50", "7.0.0-56.56", true, ""}}
 	for name, s := range map[string]string{
 		"as it comes":                      good,
 		"with the line ends of others":     strings.ReplaceAll(good, "\n", "\r\n"),
@@ -194,6 +282,7 @@ func TestNewerFiles(t *testing.T) {
 		"TrueNAS":      {model.TrueNAS, "", "27.0.1", "apt", ""},
 		"Unraid":       {model.Unraid, "", "Update Unraid", "apt", ""},
 		"Fedora":       {model.Fedora, "", "intel-gpu-firmware", "apt", ""},
+		"openSUSE":     {model.SUSE, "", "kernel-firmware-i915", "apt", ""},
 		"Arch":         {model.Arch, "", "linux-firmware-intel", "apt", ""},
 		"another one":  {model.OtherOS, "", "\"linux-firmware\"", "apt", ""},
 	} {
@@ -204,6 +293,10 @@ func TestNewerFiles(t *testing.T) {
 		how, command := NewerFiles(h)
 		if !strings.Contains(how.EN, c.says) || c.not != "" && strings.Contains(how.EN, c.not) || how.ES == "" || command != c.command {
 			t.Errorf("%s: %q %q", name, how.EN, command)
+		}
+		h.Set("/run/ostree-booted", "")
+		if how, command := NewerFiles(h); !strings.Contains(how.EN, "update it whole") || command != "" {
+			t.Errorf("%s, replaced whole: %q %q", name, how.EN, command)
 		}
 		if c.p == model.Proxmox && strings.Contains(how.EN+command, "firmware-intel-graphics") {
 			t.Errorf("%s: that package conflicts with its own: %q", name, command)

@@ -1,7 +1,6 @@
 package doctor
 
 import (
-	"context"
 	"fmt"
 	"regexp"
 	"slices"
@@ -320,12 +319,12 @@ func driverMEI(e *env, g *model.GPU) []model.Check {
 // missing, with what the system itself says of the package that brings them.
 func newerBlobs(e *env, missing bool) i18n.Text {
 	how, command := platform.NewerFiles(e.h)
-	p, known := platform.Drivers(context.Background(), e.h).Files() // it has its own time limit
+	p, known := e.files()
 	switch {
 	case known && p.Newer():
-		how, command = join([]i18n.Text{p.Says(), T("Actualízala y reinicia con las VM apagadas.", "Update it and restart with the VMs shut down.")}, " "), platform.Install("--only-upgrade", p.Name)
+		how, command = join([]i18n.Text{p.Says(), T("Actualízala y reinicia con las VM apagadas.", "Update it and restart with the VMs shut down.")}, " "), p.Update()
 	case known && missing && p.Offered:
-		how, command = F("Vienen en el paquete «%s», que ya tienes al día según apt: reinstálalo y reinicia con las VM apagadas.", "They come in the \"%s\" package, which is up to date according to apt: reinstall it and restart with the VMs shut down.", p.Name), platform.Install("--reinstall", p.Name)
+		how, command = F("Vienen en el paquete «%s», que ya tienes al día según %s: reinstálalo y reinicia con las VM apagadas.", "They come in the \"%s\" package, which is up to date according to %s: reinstall it and restart with the VMs shut down.", p.Name, p.Tool()), p.Reinstall()
 	case known:
 		how = join([]i18n.Text{how, p.Says()}, " ")
 	}

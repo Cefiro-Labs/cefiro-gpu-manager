@@ -24,11 +24,8 @@
 
   /** Options that the person has set apart from what the profile proposes. */
   let own = $state<Record<string, boolean>>({})
-  /** Whether this machine has ever hung with the card, in the person's words. */
-  let hung = $state<boolean | null>(null)
   let split = $state('')
-  const wants = (o: { param: string; on: boolean }) => own[o.param] ?? (o.on || (o.param === 'pci=noats' && hung === true))
-  const options = $derived((profile?.options ?? []).map((o) => ({ ...o, wanted: wants(o) })))
+  const options = $derived((profile?.options ?? []).map((o) => ({ ...o, wanted: own[o.param] ?? o.on })))
   const edits = $derived(Object.fromEntries(options.filter((o) => o.wanted !== o.set).map((o) => [o.param, o.wanted])))
 
   // What is picked lasts until it is applied or another card is chosen.
@@ -36,7 +33,6 @@
     void app.applied('boot.mode', bdf)
     picked = null
     own = {}
-    hung = null
     split = ''
   })
 
@@ -226,19 +222,10 @@
           <li>
             <span class="what"><Icon name="tuning" />{t('Opciones del kernel', 'Kernel options')}</span>
             <div class="stack">
-              {#if options.some((o) => o.param === 'pci=noats' && !o.set && !o.on)}
-                <fieldset>
-                  <legend>{t('¿Se ha colgado el equipo alguna vez al encender o apagar una VM con la tarjeta?', 'Has the machine ever hung when starting or stopping a VM with the card?')}</legend>
-                  <div class="segmented">
-                    <button type="button" aria-pressed={hung === true} onclick={() => { hung = true; delete own['pci=noats'] }}>{t('Sí', 'Yes')}</button>
-                    <button type="button" aria-pressed={hung === false} onclick={() => { hung = false; delete own['pci=noats'] }}>{t('No, o no lo sé', 'No, or I do not know')}</button>
-                  </div>
-                </fieldset>
-              {/if}
               {#each options as o (o.param)}
                 <label class="option">
                   <input type="checkbox" checked={o.wanted} disabled={blocked} onchange={(e) => (own[o.param] = e.currentTarget.checked)} />
-                  <span><span class="row"><code>{o.param}</code>{#if o.set}<Pill>{t('Puesta', 'Set')}</Pill>{/if}</span><span class="small muted">{tx(o.why)}</span></span>
+                  <span><span class="row"><strong>{tx(o.title)}</strong> <code>{o.param}</code>{#if o.set}<Pill>{t('Puesta', 'Set')}</Pill>{/if}</span><span class="small muted">{tx(o.why)}</span></span>
                 </label>
               {/each}
             </div>
@@ -336,18 +323,6 @@
     height: 10px;
     border-radius: 3px;
     forced-color-adjust: none;
-  }
-  fieldset {
-    display: grid;
-    gap: 8px;
-    justify-items: start;
-    margin: 0;
-    padding: 0;
-    border: 0;
-  }
-  legend {
-    margin-bottom: 8px;
-    padding: 0;
   }
   .option,
   .params label {

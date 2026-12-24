@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorText, get, post } from '../lib/api'
+  import { errorText, get } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { engineName, gb, mostly, num, tempName } from '../lib/format'
   import { t, tx } from '../lib/i18n.svelte'
@@ -8,7 +8,6 @@
   import { busiest, userName, vfColor, vfTitle } from '../lib/vf'
   import Chart, { type Line, type Mark } from '../ui/Chart.svelte'
   import Help from '../ui/Help.svelte'
-  import Icon from '../ui/Icon.svelte'
   import LogView from '../ui/LogView.svelte'
   import Notice from '../ui/Notice.svelte'
   import Page from '../ui/Page.svelte'
@@ -22,9 +21,6 @@
     { m: 10080, name: t('7 días', '7 days') },
   ]
   let minutes = $state(15)
-  /** Without it the lines go through every reading. */
-  let smooth = $state(localStorage.getItem('smooth') !== 'no')
-  $effect(() => localStorage.setItem('smooth', smooth ? 'yes' : 'no'))
   let history = $state.raw<History | null>(null)
   let error = $state('')
   const g = $derived(app.gpu)
@@ -68,9 +64,9 @@
   })
 
   const engines: Engine['class'][] = ['render', 'compute', 'copy', 'decode', 'enhance']
-  /** Only series that exist. A colour means a partition: what is not one has none. */
   /** The sensors whose value has frozen. */
   const frozen = $derived(new Set((s?.temps ?? []).filter((x) => x.stale).map((x) => `temp.${x.key}`)))
+  /** Only series that exist. A colour means a partition: what is not one has none. */
   function lines(list: [key: string, name: string, more?: Partial<Line>][], scale = 1): Line[] {
     const to = (x: number | null) => (x === null ? null : x * scale)
     return list.flatMap(([key, name, more]) => {
@@ -78,7 +74,7 @@
       return v?.some((x) => x !== null) ? [{ key, name, ...more, values: scale === 1 ? v : v.map(to), now: to(history?.now[key] ?? (resting && /^(engine|vf)\./.test(key) ? 0 : null)), old: frozen.has(key) }] : []
     })
   }
-  const stuck = $derived(t('El sensor de temperatura lleva un rato dando el mismo valor.', 'The temperature sensor has been giving the same value for a while.'))
+  const stuck = (list: Line[]) => (list.some((l) => l.old) ? t('El sensor lleva un rato dando el mismo valor. Puede pasar mientras la tarjeta descansa.', 'The sensor has been giving the same value for a while. It can happen while the card rests.') : '')
   /** Which of the temperatures on show are not to be trusted. */
   function aged(list: Line[]) {
     const old = list.filter((l) => l.old)
@@ -132,7 +128,7 @@
         title: t('Temperatura y consumo', 'Temperature and power'),
         hue: 'heat',
         charts: [
-          { id: 'temp', title: t('Temperaturas', 'Temperatures'), unit: '°C', note: aged(temps), lines: temps },
+          { id: 'temp', title: t('Temperaturas', 'Temperatures'), unit: '°C', note: aged(temps), help: stuck(temps), lines: temps },
           {
             id: 'power',
             title: t('Consumo', 'Power'),
@@ -142,7 +138,7 @@
             lines: lines([['power.card', t('Tarjeta', 'Card')], ...(suspect ? [] : [['power.pkg', 'Chip'] as [string, string]]), ['power.vram', 'VRAM'], ['power.cap', t('Límite', 'Limit'), { dashed: true }]]),
           },
           { id: 'fan', title: t('Ventiladores', 'Fans'), unit: 'rpm', lines: lines([['fan.1', t('Ventilador 1', 'Fan 1')], ['fan.2', t('Ventilador 2', 'Fan 2')], ['fan.3', t('Ventilador 3', 'Fan 3')]]) },
-          { id: 'vramtemp', title: t('Chips de memoria', 'Memory chips'), unit: '°C', note: aged(chips) || (memoryTemps.length > 8 ? t('Se dibujan los ocho primeros', 'The first eight are drawn') : ''), lines: chips },
+          { id: 'vramtemp', title: t('Chips de memoria', 'Memory chips'), unit: '°C', note: aged(chips) || (memoryTemps.length > 8 ? t('Se dibujan los ocho primeros', 'The first eight are drawn') : ''), help: stuck(chips), lines: chips },
         ],
       },
       {
@@ -205,23 +201,7 @@
     ratl: () => t('límite térmico medio', 'average thermal limit'),
   }
   const throttle = $derived([...new Set((s?.gts ?? []).flatMap((x) => x.throttle ?? []))])
-  let refreshing = $state(false)
-  async function refresh() {
-    if (!g) return
-    refreshing = true
-    try {
-      await post(`gpus/${g.bdf}/refresh`)
-    } catch (e) {
-      app.fail(e)
-    } finally {
-      refreshing = false
-    }
-  }
 </script>
-
-{#snippet wake()}
-  <div class="wake"><button class="btn small" disabled={refreshing} onclick={refresh}><Icon name="refresh" /> {t('Refrescar sensores', 'Refresh sensors')}</button></div>
-{/snippet}
 
 <Page
   icon="monitor"
@@ -241,15 +221,6 @@
   {:else if s?.mode === 'silent'}
     <Notice level="warn" title={t('La tarjeta no contesta, o se está escribiendo su firmware', 'The card does not answer, or its firmware is being written')} help={t('Las medidas vuelven solas cuando se pueda leer.', 'The readings come back by themselves when it can be read.')}>
       <p>{t('Mientras se escribe el firmware no apagues ni reinicies el host. Si no se está escribiendo y sigue así, puede que haga falta reiniciarlo.', 'While the firmware is being written, do not turn off or restart the host. If it is not being written and this goes on, the host may need a restart.')}</p>
-    </Notice>
-  {:else if s?.mode === 'asleep' || s?.mode === 'idle'}
-    <Notice title={s.mode === 'asleep' ? t('La tarjeta está dormida', 'The card is asleep') : t('La tarjeta está en reposo', 'The card is idle')} help={t('Leer los sensores a menudo puede impedir que baje el consumo, así que se espacian las lecturas hasta que vuelva a trabajar.', 'Reading the sensors often can keep it from saving power, so readings are spaced out until it works again.') + (frozen.size ? `\n${stuck}` : '')}>
-      {#if frozen.size}<p>{t('La temperatura puede ser antigua', 'The temperature may be old')}</p>{/if}
-      {@render wake()}
-    </Notice>
-  {:else if frozen.size}
-    <Notice title={t('La temperatura puede ser antigua', 'The temperature may be old')} help={stuck}>
-      {@render wake()}
     </Notice>
   {/if}
   {#if throttle.length}
@@ -275,20 +246,18 @@
       <div class="segmented" role="group" aria-label={t('Periodo', 'Period')}>
         {#each ranges as r (r.m)}<button aria-pressed={minutes === r.m} onclick={() => (minutes = r.m)}>{r.name}</button>{/each}
       </div>
-      <div class="helped">
-        <label class="check small"><input type="checkbox" bind:checked={smooth} /> {t('Suavizar las líneas', 'Smooth the lines')}</label>
-        <Help about={t('Las líneas de las gráficas', 'The lines of the charts')}>
-          <p>{t('Suavizadas, cada punto es la media de sus vecinos. Al pasar por encima se lee entre qué valores se ha movido.', 'Smoothed, every point is the average of its neighbours. Pointing at one tells between which values it has moved.')}</p>
-          {#if marks.length && sections.length}<p>{t('Las líneas verticales de puntos son cambios, avisos y VM que arrancan o se apagan.', 'The vertical dotted lines are changes, warnings and VMs that start or stop.')} <a href="#/monitor/logs">{t('Ver en Registros', 'See them in Logs')}</a></p>{/if}
-        </Help>
-      </div>
+      <Help about={t('Las líneas de las gráficas', 'The lines of the charts')}>
+        <p>{t('Cada punto es la media de sus vecinos. Al pasar por encima se lee entre qué valores se ha movido.', 'Every point is the average of its neighbours. Pointing at one tells between which values it has moved.')}</p>
+        <p>{t('Mientras la tarjeta descansa se leen menos los sensores, para no impedirle que baje el consumo. Si está dormida no se leen: el uso sale como 0 y las demás cifras como «–» hasta que vuelva a trabajar.', 'While the card rests, the sensors are read less often, so as not to keep it from saving power. If it is asleep they are not read at all: the load shows as 0 and the other figures as “–” until it works again.')}</p>
+        {#if marks.length && sections.length}<p>{t('Las líneas verticales de puntos son cambios, avisos y VM que arrancan o se apagan.', 'The vertical dotted lines are changes, warnings and VMs that start or stop.')} <a href="#/monitor/logs">{t('Ver en Registros', 'See them in Logs')}</a></p>{/if}
+      </Help>
     </div>
     {#each sections as x (x.id)}
       <section class="group" aria-labelledby="m-{x.id}">
         <h2 id="m-{x.id}">{x.title}</h2>
         <div class="grid" data-count={x.charts.length} data-lead={x.charts[0]?.id}>
           {#each x.charts as c (c.id)}
-            <Chart title={c.title} unit={c.unit} lines={c.lines} from={history.from} step={history.step} max={c.max} digits={c.digits ?? 0} note={c.note ?? ''} help={c.help ?? ''} hue={x.hue} {marks} {smooth} big={c.big} lanes={c.lanes} head={c.head} />
+            <Chart title={c.title} unit={c.unit} lines={c.lines} from={history.from} step={history.step} max={c.max} digits={c.digits ?? 0} note={c.note ?? ''} help={c.help ?? ''} hue={x.hue} {marks} big={c.big} lanes={c.lanes} head={c.head} />
           {/each}
         </div>
       </section>
@@ -322,12 +291,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px 24px;
-  }
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    cursor: pointer;
   }
   .group {
     display: grid;
@@ -369,8 +332,5 @@
     .grid {
       grid-template-columns: minmax(0, 1fr);
     }
-  }
-  .wake {
-    margin: 8px 0 4px;
   }
 </style>

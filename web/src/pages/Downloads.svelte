@@ -98,9 +98,6 @@
 {/snippet}
 
 <Page icon="downloads" title={t('Descargas', 'Downloads')} help={t('Cefiro busca firmware y drivers para tus tarjetas y los deja preparados. No instala nada ni escribe en las tarjetas: eso lo decides tú después.', 'Cefiro looks for firmware and drivers for your cards and leaves them ready. It installs nothing and writes nothing to the cards: you decide that later.')}>
-  {#snippet actions()}
-    <button class="btn small" disabled={!d || d.looking || app.session?.simulated} onclick={() => act(() => post('downloads/look'))}><Icon name="refresh" /> {d?.looking ? t('Mirando…', 'Looking…') : t('Mirar ahora', 'Look now')}</button>
-  {/snippet}
   {#if all.error}<Notice level="danger" title={all.error} />{/if}
   {#if d}
     <section class="panel stack">
@@ -108,7 +105,7 @@
         <div class="helped">
           <h2>{t('Novedades', 'News')}</h2>
           <Help about={t('Novedades', 'News')}>
-            <p>{t('Una vez al día, Cefiro mira si ha salido algo nuevo y comprueba quién lo firma. Descarga lo que encaja con tus tarjetas, en cualquiera de los perfiles de Firmware.', 'Once a day, Cefiro looks for anything new and checks who signed it. It downloads what suits your cards, for any of the profiles on Firmware.')}</p>
+            <p>{t('Cefiro mira solo, una vez al día, si ha salido algo nuevo, y comprueba quién lo firma. Si se queda sin respuesta, lo intenta otra vez en una o dos horas. Descarga lo que encaja con tus tarjetas, en cualquiera de los perfiles de Firmware.', 'Once a day, Cefiro looks by itself for anything new and checks who signed it. If it gets no answer, it tries again in an hour or two. It downloads what suits your cards, for any of the profiles on Firmware.')}</p>
             <p>{t('Pregunta a fwupd.org y descarga de ahí y de downloadmirror.intel.com. Esos servidores ven la dirección de tu conexión y la versión de Cefiro, y nada de tu equipo.', 'It asks fwupd.org, and downloads from there and from downloadmirror.intel.com. Those servers see the address of your connection and the version of Cefiro, and nothing about your machine.')}</p>
           </Help>
         </div>

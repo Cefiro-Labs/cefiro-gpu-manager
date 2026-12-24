@@ -75,11 +75,11 @@ func (l look) show(id string, on bool) Look {
 // it, and what the server said to recognise its page, only once the page was understood:
 // otherwise "it has not changed" would hide for ever that it was not. It stops as soon as
 // it is no longer allowed.
-func (w *Watcher) look(ctx context.Context, name string, forced bool, of func(*memory) *look, ask func(context.Context, *look) ([]string, error), allowed func() bool) {
+func (w *Watcher) look(ctx context.Context, name string, of func(*memory) *look, ask func(context.Context, *look) ([]string, error), allowed func() bool) {
 	m := w.memory()
 	now, old := time.Now(), *of(&m)
 	// A clock that has gone back must not keep it waiting for years.
-	if !forced && now.Before(old.Next) && old.Next.Sub(now) < 48*time.Hour || ctx.Err() != nil || !allowed() {
+	if now.Before(old.Next) && old.Next.Sub(now) < 48*time.Hour || ctx.Err() != nil || !allowed() {
 		return
 	}
 	next := old
@@ -91,8 +91,7 @@ func (w *Watcher) look(ctx context.Context, name string, forced bool, of func(*m
 		log.Printf("%s: %v", w.path(), err)
 		return // it could not remember having asked
 	}
-	w.busy(true)
-	defer w.busy(false)
+	defer w.o.Changed()
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	go func() {
@@ -132,13 +131,6 @@ func (w *Watcher) look(ctx context.Context, name string, forced bool, of func(*m
 	if err := w.edit(func(m *memory) { *of(m) = next }); err != nil {
 		log.Printf("%s: %v", w.path(), err)
 	}
-}
-
-func (w *Watcher) busy(yes bool) {
-	w.mu.Lock()
-	w.looking = yes
-	w.mu.Unlock()
-	w.o.Changed()
 }
 
 const (

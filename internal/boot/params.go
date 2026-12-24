@@ -37,14 +37,14 @@ func always(a string) func(*machine, bool) string {
 	return func(*machine, bool) string { return a }
 }
 
-// NoATS is when that option is worth having. The boot page, the doctor and the plans say
-// it with these same words, so that they never give opposite advice.
+// NoATS is when that option is worth having. The parameters, the
+// doctor and the plans say it with these same words; the modes say which case it is.
 var NoATS = i18n.T("Ponla si el equipo se ha colgado al encender o apagar una VM, o si una VM va a tener la tarjeta entera. Afecta a todos los dispositivos PCIe.",
 	"Set it if the machine has hung when starting or stopping a VM, or if a VM will have the whole card. It affects every PCIe device.")
 
 // wantsNoATS tells whether this machine is in one of those cases.
 func (m *machine) wantsNoATS() bool {
-	return m.info.IOMMU && (m.seen.Hang || slices.ContainsFunc(m.gpus, func(g *model.GPU) bool { return g.ATS == "on" && m.next(g) == model.ModeVFIO }))
+	return m.info.IOMMU && (m.seen.Hang || m.wholeForVM(nil))
 }
 
 func (m *machine) intel() bool { return m.info.CPUVendor == "intel" }

@@ -35,25 +35,45 @@ type Package struct {
 	Name      string `json:"name"`
 	Installed string `json:"installed"`
 	Candidate string `json:"candidate"` // what the system would install now, "" if nothing
-	Offered   bool   `json:"-"`         // some repository of the host has it: otherwise apt cannot tell
+	Offered   bool   `json:"-"`         // some repository of the host has it: otherwise its tool cannot tell
+	tool      string // the one that knows of it: apt, dnf, zypper or pacman
 }
 
-// Newer reports whether the system offers another version than the installed one. apt only
+// Newer reports whether the system offers another version than the installed one. A tool only
 // goes back to an older one when its owner has told it to.
 func (p Package) Newer() bool { return p.Candidate != "" && p.Candidate != p.Installed }
 
-// Says tells what apt knows of the package.
+// Says tells what its tool knows of the package.
 func (p Package) Says() i18n.Text {
 	switch {
 	case p.Newer():
 		return i18n.F("Tu sistema ya ofrece la versión %[1]s de «%[2]s»; la instalada es la %[3]s.", "Your system already offers version %[1]s of \"%[2]s\"; the installed one is %[3]s.", p.Candidate, p.Name, p.Installed)
 	case !p.Offered:
-		return i18n.F("Ningún repositorio de este equipo ofrece «%s», así que apt no puede decir si hay una versión más nueva.", "No repository of this machine offers \"%s\", so apt cannot tell whether there is a newer version.", p.Name)
+		return i18n.F("Ningún repositorio de este equipo ofrece «%s», así que %s no puede decir si hay una versión más nueva.", "No repository of this machine offers \"%s\", so %s cannot tell whether there is a newer version.", p.Name, p.tool)
 	}
-	return i18n.F("apt no propone ninguna versión de «%s» más nueva que la instalada, la %s.", "apt proposes no version of \"%s\" newer than the installed one, %s.", p.Name, p.Installed)
+	return i18n.F("%s no propone ninguna versión de «%s» más nueva que la instalada, la %s.", "%s proposes no version of \"%s\" newer than the installed one, %s.", p.tool, p.Name, p.Installed)
 }
 
-// Files returns the package with the files that xe loads into the card, if apt knows it.
+// Update is the command that brings the package up to date, and Reinstall the one that
+// puts its files again.
+func (p Package) Update() string { return update(p.tool, p.Name) }
+
+func (p Package) Reinstall() string {
+	switch p.tool {
+	case "dnf":
+		return remade("dnf reinstall "+p.Name, p.Name)
+	case "zypper", "zypper dup":
+		return "zypper install --force " + p.Name
+	case "pacman":
+		return "pacman -S " + p.Name
+	}
+	return Install("--reinstall", p.Name)
+}
+
+// Tool is the name of the one that manages the package.
+func (p Package) Tool() string { return p.tool }
+
+// Files returns the package with the files that xe loads into the card, if its tool knows it.
 func (d *DriversState) Files() (Package, bool) {
 	i := slices.IndexFunc(d.Packages, func(p Package) bool { return strings.Contains(p.Name, "firmware") })
 	if i < 0 {
@@ -93,22 +113,21 @@ func Drivers(ctx context.Context, h host.Host) *DriversState {
 	case model.Proxmox, model.Debian:
 		d.askApt(ctx, h, p)
 		return d
+	case model.Fedora, model.SUSE, model.Arch:
+		if !Fixed(h) {
+			d.askOther(ctx, h, p, name)
+			return d
+		}
 	case model.TrueNAS:
 		d.How = i18n.T("En TrueNAS, el kernel y los archivos que carga en la tarjeta vienen con el sistema: se actualizan en «System → Update».",
 			"On TrueNAS the kernel and the files it loads into the card come with the system: they are updated in \"System → Update\".")
 	case model.Unraid:
 		d.How = i18n.T("En Unraid, el kernel y los archivos que carga en la tarjeta vienen con el sistema: se actualizan en «Tools → Update OS».",
 			"On Unraid the kernel and the files it loads into the card come with the system: they are updated in \"Tools → Update OS\".")
-	default:
+	}
+	if d.How.Empty() {
 		d.How = i18n.T("El kernel y los archivos que carga en la tarjeta llegan con las actualizaciones normales de tu sistema. Después, reinicia con las VM apagadas.",
 			"The kernel and the files it loads into the card come with the normal updates of your system. Restart afterwards, with the VMs shut down.")
-		switch {
-		case h.Exists("/run/ostree-booted"): // these commands do not work there
-		case p == model.Fedora && strings.Contains(name, "Fedora"):
-			d.Commands = []string{"dnf upgrade --refresh"}
-		case p == model.Arch && !strings.Contains(name, "Manjaro"): // which has its own tool for it
-			d.Commands = []string{"pacman -Syu"}
-		}
 	}
 	d.say("Cefiro no comprueba en este sistema si hay algo más nuevo.", "Cefiro does not check on this system whether there is something newer.")
 	return d
@@ -136,7 +155,10 @@ func (d *DriversState) askApt(ctx context.Context, h host.Host, p model.Platform
 			"None of the packages that usually bring the kernel and the files it loads into the card is installed, so Cefiro does not know whether there is something newer.")
 		return
 	}
-	d.compare(p)
+	for i := range d.Packages {
+		d.Packages[i].tool = "apt"
+	}
+	d.compare(p, "apt")
 	if at := asked(ctx, h); !at.IsZero() && time.Since(at) > aptOld {
 		day := at.Format(time.DateOnly)
 		d.say("Es lo que apt sabía el "+day+", la última vez que miró.", "It is what apt knew on "+day+", the last time it looked.")
@@ -146,8 +168,8 @@ func (d *DriversState) askApt(ctx context.Context, h host.Host, p model.Platform
 	}
 }
 
-// compare tells which packages have something newer, and of which ones apt cannot tell.
-func (d *DriversState) compare(p model.Platform) {
+// compare tells which packages have something newer, and of which ones their tool cannot tell.
+func (d *DriversState) compare(p model.Platform, tool string) {
 	var newer, lost []string
 	for _, k := range d.Packages {
 		switch {
@@ -163,13 +185,13 @@ func (d *DriversState) compare(p model.Platform) {
 		q := quoted(newer, " y ", " and ")
 		d.say("Tu sistema ya ofrece una versión más nueva de "+q.ES+". Instálala y reinicia con las VM apagadas. No tiene que ver con el firmware que se graba en la tarjeta.",
 			"Your system already offers a newer version of "+q.EN+". Install it and restart with the VMs shut down. It is unrelated to the firmware written in the card.")
-		d.Commands = []string{Install("--only-upgrade", newer...)}
+		d.Commands = []string{update(tool, newer...)}
 	case len(lost) < len(d.Packages):
-		d.say("apt no propone nada más nuevo que lo instalado.", "apt proposes nothing newer than what is installed.")
+		d.say(tool+" no propone nada más nuevo que lo instalado.", tool+" proposes nothing newer than what is installed.")
 	}
 	if len(lost) > 0 {
 		q := quoted(lost, " ni ", " or ")
-		d.say("Ningún repositorio de este equipo ofrece "+q.ES+", así que apt no puede decir si hay una versión más nueva.", "No repository of this machine offers "+q.EN+", so apt cannot tell whether there is a newer version.")
+		d.say("Ningún repositorio de este equipo ofrece "+q.ES+", así que "+tool+" no puede decir si hay una versión más nueva.", "No repository of this machine offers "+q.EN+", so "+tool+" cannot tell whether there is a newer version.")
 		if p == model.Proxmox {
 			d.say("Sin suscripción, hace falta el repositorio «pve-no-subscription».", "Without a subscription, it takes the \"pve-no-subscription\" repository.")
 		}
@@ -182,6 +204,34 @@ func quoted(names []string, y, and string) i18n.Text {
 		es, en = append(es, "«"+n+"»"), append(en, `"`+n+`"`)
 	}
 	return i18n.T(i18n.And(es, y), i18n.And(en, and))
+}
+
+// update is the command that brings packages up to date with a tool.
+func update(tool string, names ...string) string {
+	l := strings.Join(names, " ")
+	switch tool {
+	case "dnf":
+		if slices.ContainsFunc(names, func(n string) bool { return strings.HasPrefix(n, "kernel") }) {
+			l = "" // one part of the kernel alone would start without the drivers of the others
+		}
+		return remade(strings.TrimSpace("dnf upgrade --refresh "+l), names...)
+	case "zypper":
+		return "zypper refresh; zypper update " + l
+	case "zypper dup": // there, updating packages one by one is not supported
+		return "zypper refresh; zypper dup"
+	case "pacman": // the same
+		return "pacman -Syu"
+	}
+	return Install("--only-upgrade", names...)
+}
+
+// remade adds to a command of dnf the step that puts new files in the boot image, which it
+// only does by itself for a new kernel. xe loads its files from there when it starts early.
+func remade(command string, names ...string) string {
+	if slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "firmware") }) {
+		command += "; dracut -f --regenerate-all"
+	}
+	return command
 }
 
 // Install is the command that brings packages of apt up to date, with one of its options.
@@ -266,11 +316,16 @@ func NewerFiles(h host.Host) (how i18n.Text, command string) {
 	pkg := func(es, en string) i18n.Text {
 		return i18n.T("Actualiza en el host el paquete "+es+" y reinicia.", "Update the "+en+" package on the host and restart.")
 	}
+	if Fixed(h) {
+		return i18n.T("En tu sistema estos archivos vienen con todo lo demás: actualízalo entero con su propia herramienta y reinicia.", "On your system these files come with everything else: update it whole with its own tool and restart."), ""
+	}
 	switch p {
 	case model.TrueNAS:
 		return i18n.T("Actualiza TrueNAS, que trae estos archivos con el sistema (la 27.0.0 salió sin ellos; la 27.0.1 los trae). Después reinicia.", "Update TrueNAS, which ships these files with the system (27.0.0 came out without them; 27.0.1 has them). Then restart."), ""
 	case model.Unraid:
 		return i18n.T("Actualiza Unraid, que trae estos archivos con el sistema. Después reinicia.", "Update Unraid, which ships these files with the system. Then restart."), ""
+	case model.SUSE:
+		return pkg("«kernel-firmware-i915»", "\"kernel-firmware-i915\""), ""
 	case model.Fedora:
 		return pkg("«intel-gpu-firmware» (o «linux-firmware», según la versión)", "\"intel-gpu-firmware\" (or \"linux-firmware\", depending on the version)"), ""
 	case model.Arch:

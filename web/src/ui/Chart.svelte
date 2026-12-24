@@ -43,7 +43,6 @@
     help = '',
     hue = 'use',
     marks = [],
-    smooth = true,
     big = false,
     lanes = false,
     head,
@@ -63,7 +62,6 @@
     /** What it measures: work, heat and power, or memory. */
     hue?: 'use' | 'heat' | 'memory'
     marks?: Mark[]
-    smooth?: boolean
     /** The one that leads the page. */
     big?: boolean
     /** A lane for each line instead of all of them on top of each other. */
@@ -86,10 +84,10 @@
   const readings = $derived(lines.filter((l) => !l.dashed))
   const shown = $derived(readings.some((l) => l.key === only) ? readings.filter((l) => l.key === only) : readings)
   /** How far the average reaches: about one hundredth of the period on each side. */
-  const reach = $derived(smooth ? Math.max(1, Math.round(count / 100)) : 0)
+  const reach = $derived(Math.max(1, Math.round(count / 100)))
   /** How many missing readings are only late ones. Where a point stands for several, a hole is a hole. */
   const late = $derived(step <= 2000 ? 2 : 0)
-  const soft = $derived(new Map<string, Soft>(lines.map((l) => [l.key, l.steps || l.dashed || !reach ? { mean: l.values, low: l.values, high: l.values } : soften(join(l.values, late), reach)])))
+  const soft = $derived(new Map<string, Soft>(lines.map((l) => [l.key, l.steps || l.dashed ? { mean: l.values, low: l.values, high: l.values } : soften(join(l.values, late), reach)])))
   const drawn = (l: Line) => soft.get(l.key)?.mean ?? l.values
 
   /** Each line keeps its tone, whichever are on show. */
@@ -126,9 +124,9 @@
   }
   const drawing = (l: Line, k: number) => {
     // One point for every three pixels is all that an eye can follow.
-    const keep = smooth && !l.steps && !l.dashed ? Math.max(1, Math.floor(count / Math.max(1, (width - left - right) / 3))) : 1
+    const keep = !l.steps && !l.dashed ? Math.max(1, Math.floor(count / Math.max(1, (width - left - right) / 3))) : 1
     const parts = stretches(drawn(l), keep, Math.floor(from / step), (i, v) => [x(i), y(v, k)])
-    const path = parts.map((p) => (smooth && !l.steps && !l.dashed ? curve(p) : p.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`).join('')))
+    const path = parts.map((p) => (!l.steps && !l.dashed ? curve(p) : p.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`).join('')))
     const floor = y(0, k).toFixed(1)
     return {
       path: path.join(''),
@@ -299,7 +297,7 @@
 
 {#if open}
   <Dialog {title} wide onclose={() => (open = false)}>
-    <Self {title} {unit} {lines} {from} {step} {max} {digits} {note} {hue} {marks} {smooth} {big} {lanes} {head} large />
+    <Self {title} {unit} {lines} {from} {step} {max} {digits} {note} {hue} {marks} {big} {lanes} {head} large />
   </Dialog>
 {/if}
 

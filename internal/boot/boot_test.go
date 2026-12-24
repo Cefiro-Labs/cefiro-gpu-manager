@@ -258,6 +258,7 @@ var systems = []system{
 	{"debian", sim.Options{Platform: model.Debian, Intel: true}, nil, "grub", "initramfs-tools"},
 	{"ubuntu dracut", sim.Options{Platform: model.Debian}, []func(*sim.Host){(*sim.Host).Dracut}, "grub", "dracut"},
 	{"fedora", sim.Options{Platform: model.Fedora}, nil, "grub", "dracut"},
+	{"suse", sim.Options{Platform: model.SUSE}, nil, "grub", "dracut"},
 	{"arch", sim.Options{Platform: model.Arch}, nil, "systemd-boot", "mkinitcpio"},
 	{"truenas", sim.Options{Platform: model.TrueNAS}, nil, "truenas", "initramfs-tools"},
 	{"unraid", sim.Options{Platform: model.Unraid}, nil, "unraid", ""},
@@ -683,6 +684,8 @@ func TestModeWarnings(t *testing.T) {
 		{"last graphics card of truenas", sim.Options{Platform: model.TrueNAS, Cards: []sim.CardOptions{screen}}, nil, model.ModeVFIO, []string{"last-gpu"}, nil, true},
 		{"sound of truenas", sim.Options{Platform: model.TrueNAS}, nil, model.ModeVFIO, []string{"audio"}, nil, false},
 		{"unknown system", sim.Options{Platform: model.OtherOS}, nil, model.ModeVFIO, []string{"unsupported"}, nil, true},
+		{"suse, replaced whole", sim.Options{Platform: model.SUSE}, func(h *sim.Host) { h.Set("/usr/sbin/transactional-update", "") }, model.ModeVFIO, []string{"unsupported"}, nil, true},
+		{"suse, with sdbootutil", sim.Options{Platform: model.SUSE}, func(h *sim.Host) { h.Set("/boot/efi/loader/entries/a-7.3.10.conf", "options quiet\n") }, model.ModeVFIO, []string{"unsupported"}, nil, true},
 		{"immutable", sim.Options{Platform: model.Fedora}, func(h *sim.Host) { h.Set("/run/ostree-booted", "") }, model.ModeVFIO, []string{"unsupported"}, nil, true},
 		{"inside a container", sim.Options{Platform: model.Debian}, func(h *sim.Host) { h.Set("/run/systemd/container", "lxc\n") }, model.ModeVFIO, []string{"unsupported"}, nil, true},
 	} {

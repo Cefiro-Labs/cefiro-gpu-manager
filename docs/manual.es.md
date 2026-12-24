@@ -29,9 +29,9 @@ para la tuya, y si no hay ninguna publicada, lo dice.
 
 Cada cambio se enseña antes de hacerse: qué cambia, qué se pierde, los comandos exactos y cómo deshacerlo.
 
-> **Estado:** probado contra una tarjeta simulada y contra las imágenes de firmware reales de Intel. **Todavía no se
-> ha probado en una tarjeta de verdad.** Empieza en modo de solo lectura y haz una copia de la memoria de la
-> tarjeta antes de escribir firmware.
+> **Estado:** la monitorización y las particiones se han probado con una B50 de verdad en TrueNAS. **Escribir el firmware
+> todavía no:** solo contra una tarjeta simulada y con las imágenes reales de Intel. Empieza en modo de solo lectura y haz
+> una copia de la memoria de la tarjeta antes de escribir firmware.
 
 ## Probarlo sin tarjeta
 
@@ -40,11 +40,12 @@ docker run --rm -p 8650:8650 -e CEFIRO_GPU_MANAGER_DEMO=1 ghcr.io/cefiro-labs/ce
 ```
 
 Abre <http://localhost:8650>. Es un equipo simulado con una B50 golden repartida entre tres máquinas y una B60. Para verlo
-como en tu sistema, cambia el `1` por `proxmox`, `truenas`, `unraid`, `debian`, `fedora` o `arch`.
+como en tu sistema, cambia el `1` por `proxmox`, `truenas`, `unraid`, `debian`, `fedora`, `suse` o `arch`.
 
 ## Instalarlo
 
-Necesitas Linux 6.17 o posterior para repartir la tarjeta (7.1 o posterior es lo más cómodo).
+Necesitas Linux 6.17 o posterior para repartir la tarjeta (7.1 o posterior es lo más cómodo). Red Hat y los sistemas
+derivados conservan un número más antiguo y le añaden drivers nuevos: Cefiro mira lo que trae tu kernel, no solo su número.
 
 ```sh
 curl -fsSLO https://github.com/Cefiro-Labs/cefiro-gpu-manager/releases/latest/download/docker-compose.yml
@@ -67,6 +68,19 @@ drivers, escribir en `/sys` y ejecutar las herramientas del sistema. No lo expon
 
 En TrueNAS, usa [`deploy/truenas-compose.yaml`](../deploy/truenas-compose.yaml). Para instalarlo sin Docker, descarga el
 fichero `linux-amd64` de la [última versión](https://github.com/Cefiro-Labs/cefiro-gpu-manager/releases/latest) y ejecuta su `install.sh`.
+
+Cefiro reconoce el sistema y usa sus propias herramientas:
+
+| Sistema | Cómo cambia el arranque | A quién pregunta si hay kernel o archivos más nuevos |
+|---|---|---|
+| Proxmox VE, Debian, Ubuntu | GRUB o systemd-boot, con initramfs-tools o dracut | apt |
+| Fedora, Red Hat, AlmaLinux, Rocky, CentOS Stream | grubby y dracut | dnf |
+| openSUSE, SUSE Linux Enterprise | GRUB y dracut. Con las entradas de `sdbootutil` todavía no | zypper |
+| Arch y derivados | GRUB o systemd-boot, con mkinitcpio o dracut | pacman |
+| TrueNAS, Unraid | Los ajustes del propio sistema | A nadie: vienen con el sistema |
+
+En los sistemas que se actualizan enteros, como Fedora CoreOS, Silverblue u openSUSE MicroOS, todavía no puede cambiar el
+arranque. Lo dice en su página, y lo demás funciona.
 
 | Variable | Para qué |
 |---|---|
