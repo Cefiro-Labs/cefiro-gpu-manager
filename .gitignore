@@ -1,0 +1,8 @@
+.research/
+.DS_Store
+/data/
+/web/node_modules/
+/web/dist/*
+!/web/dist/.keep
+/bin/
+.env
