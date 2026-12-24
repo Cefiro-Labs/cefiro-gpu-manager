@@ -47,7 +47,8 @@ func (m *machine) options(p *model.BootProfile, g *model.GPU) {
 	}
 	noats := has(m.line, param{key: "pci", val: "noats", list: true})
 	if m.info.IOMMU && (g.ATS == "on" || noats) {
-		add("pci=noats", m.seen.Hang || p.Mode == model.ModeVFIO, m.whyNoATS(p.Mode, noats))
+		other := m.wholeForVM(g)
+		add("pci=noats", m.seen.Hang || p.Mode == model.ModeVFIO || other, m.whyNoATS(p.Mode, noats, other))
 	}
 	if m.intel() && !m.info.IOMMU {
 		add("intel_iommu=on", true, i18n.T("Enciende el aislamiento que necesitan las VM. También tiene que estar activado «VT-d» en la BIOS.", "Turns on the isolation VMs need. \"VT-d\" also has to be on in the BIOS."))
@@ -136,8 +137,13 @@ func screen(p *model.BootProfile) {
 		"The host's screen goes through this card. You can choose this, but then you will have to log in from another machine.")
 }
 
+// wholeForVM reports whether another card is going to be whole for a VM.
+func (m *machine) wholeForVM(but *model.GPU) bool {
+	return slices.ContainsFunc(m.gpus, func(g *model.GPU) bool { return g != but && g.ATS == "on" && m.next(g) == model.ModeVFIO })
+}
+
 // whyNoATS tells when to tick that option, which nobody can find out for the person.
-func (m *machine) whyNoATS(mode model.Mode, set bool) i18n.Text {
+func (m *machine) whyNoATS(mode model.Mode, set, other bool) i18n.Text {
 	switch {
 	case set:
 		return i18n.T("Ya está puesta. Si la quitas y el equipo se cuelga al encender o apagar una VM, vuelve a ponerla.",
@@ -148,6 +154,9 @@ func (m *machine) whyNoATS(mode model.Mode, set bool) i18n.Text {
 	case mode == model.ModeVFIO:
 		return i18n.T("Viene marcada porque algunos equipos se cuelgan al encender o apagar la VM que tiene la tarjeta entera. Afecta a todos los dispositivos PCIe.",
 			"It comes ticked because some machines hang when starting or stopping the VM that has the whole card. It affects every PCIe device.")
+	case other:
+		return i18n.T("Viene marcada porque otra de tus tarjetas es entera para una VM, y algunos equipos se cuelgan al encender o apagar esa VM. Afecta a todos los dispositivos PCIe.",
+			"It comes ticked because another of your cards is whole for a VM, and some machines hang when starting or stopping that VM. It affects every PCIe device.")
 	}
 	return i18n.T("Márcala solo si el equipo se ha colgado alguna vez al encender o apagar una VM con la tarjeta. Si no te ha pasado, déjala como está. Afecta a todos los dispositivos PCIe.",
 		"Tick it only if the machine has ever hung when starting or stopping a VM with the card. If that has not happened to you, leave it as it is. It affects every PCIe device.")

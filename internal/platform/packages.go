@@ -22,6 +22,8 @@ var (
 	dnfLine    = regexp.MustCompile(`(?m)^([\w.+-]{1,100})\.(?:x86_64|noarch|aarch64)\s+` + version + `\s+\S+\s*$`)
 	zypperLine = regexp.MustCompile(`<update\b[^>]*>`)
 	zypperAttr = regexp.MustCompile(`\s(kind|name|edition)="([^"]{1,100})"`)
+	repoHead   = regexp.MustCompile(`(?m)^\s*\[`)
+	repoOff    = regexp.MustCompile(`(?mi)^\s*enabled\s*=\s*(?:0|no|false|off)\s*$`)
 	pacmanLine = regexp.MustCompile(`(?m)^([\w.+-]{1,100}) \S+ -> ` + version + `$`)
 )
 
@@ -34,6 +36,20 @@ func Fixed(h host.Host) bool {
 // Rolling reports whether a system of SUSE has no versions, only the latest of everything.
 func Rolling(h host.Host) bool {
 	return strings.Contains(text(h, "/etc/os-release"), "tumbleweed") || strings.Contains(text(h, "/etc/os-release"), "slowroll")
+}
+
+// zypperKnows reports whether zypper has read every repository in use. What it lacks it
+// downloads, also with --no-refresh.
+func zypperKnows(h host.Host) bool {
+	for _, p := range host.Glob(h, "/etc/zypp/repos.d", "*.repo") {
+		for _, s := range repoHead.Split(text(h, p), -1)[1:] {
+			alias, rest, _ := strings.Cut(s, "]")
+			if !repoOff.MatchString(rest) && !h.Exists("/var/cache/zypp/solv/"+strings.ReplaceAll(alias, "/", "_")+"/solv") {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // askOther fills in what the tool of the other systems knows of the packages. None of the
@@ -73,6 +89,9 @@ func (d *DriversState) askOther(ctx context.Context, h host.Host, p model.Platfo
 		tool, look = "zypper", "zypper refresh"
 		names = []string{"kernel-firmware-i915", "kernel-default"}
 		offer = func([]string) (map[string]string, bool) {
+			if !zypperKnows(h) {
+				return nil, false
+			}
 			r, ok := ask("zypper", "--non-interactive", "--no-refresh", "--xmlout", "list-updates")
 			all := map[string]string{}
 			for _, u := range zypperLine.FindAllString(r.Stdout, -1) {

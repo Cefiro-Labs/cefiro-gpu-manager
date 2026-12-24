@@ -311,6 +311,9 @@ func (w *Watcher) lookAll(ctx context.Context) {
 		mode, intel := w.o.Mode()
 		return intel && (mode != Off || forced)
 	})
+	if forced {
+		w.o.Changed() // it no longer looks, whatever came of it
+	}
 }
 
 // bringAll downloads what is missing, one after another.

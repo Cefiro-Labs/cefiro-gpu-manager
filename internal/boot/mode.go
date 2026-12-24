@@ -200,7 +200,7 @@ func PlanMode(ctx context.Context, h host.Host, info model.HostInfo, g *model.GP
 		if k.unit != "" {
 			c.legacyNotice(plan.Notice{Level: plan.Warn, Ack: true,
 				Title: i18n.F("%s dejará de ejecutarse al arrancar", "%s will no longer run at boot", k.unit),
-				Body:  k.Explain,
+				Body:  i18n.T(k.Explain.ES+alsoStops.ES, k.Explain.EN+alsoStops.EN),
 				Fix: i18n.T("Solo se desactiva: "+k.File+" y sus scripts se quedan donde están. Para volver a usarlo: "+m.rival(k.unit).on.ES,
 					"It is only disabled: "+k.File+" and its scripts stay where they are. To use it again: "+m.rival(k.unit).on.EN)}, k.unit)
 		}
@@ -304,6 +304,9 @@ func (c *change) legacyNotice(n plan.Notice, unit string) {
 	}
 	c.p.Notice(n)
 }
+
+// alsoStops is what somebody may lose with a script that is disabled.
+var alsoStops = i18n.T(" Si hace algo más al arrancar, también dejará de hacerse.", " If it does anything else at boot, that will stop too.")
 
 // reportLeft names the reservations that go away because their card has moved.
 func (c *change) reportLeft() {

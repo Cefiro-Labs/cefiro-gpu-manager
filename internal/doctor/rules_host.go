@@ -156,7 +156,7 @@ func platformLockdown(e *env) []model.Check {
 	}
 	c := model.Check{ID: "platform.lockdown", Area: "platform", Status: info, Evidence: "lockdown: " + l,
 		Title:  T("El arranque seguro limita el acceso al kernel", "Secure Boot restricts access to the kernel"),
-		Detail: T("Con Secure Boot, el kernel cierra debugfs, su carpeta de diagnóstico. En tu versión del kernel el reparto de la tarjeta usa otra vía y no se ve afectado; solo se pierde algún dato de diagnóstico y el botón de refrescar sensores.", "With Secure Boot, the kernel closes debugfs, its diagnostics folder. On your kernel, splitting the card uses another route and is not affected; only some diagnostic data and the refresh sensors button are lost."),
+		Detail: T("Con Secure Boot, el kernel cierra debugfs, su carpeta de diagnóstico. En tu versión del kernel el reparto de la tarjeta usa otra vía y no se ve afectado; solo se pierde algún dato de diagnóstico.", "With Secure Boot, the kernel closes debugfs, its diagnostics folder. On your kernel, splitting the card uses another route and is not affected; only some diagnostic data is lost."),
 		Fix:    T("No hace falta que cambies nada.", "You do not need to change anything.")}
 	if len(hit) > 0 {
 		c.Status = warn

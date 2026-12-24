@@ -89,6 +89,12 @@ func (w *Watcher) look(ctx context.Context, name string, forced bool, of func(*m
 	}
 	if err := w.edit(func(m *memory) { *of(m) = next }); err != nil {
 		log.Printf("%s: %v", w.path(), err)
+		if forced { // somebody waits for an answer
+			w.mu.Lock()
+			l := of(&w.mem)
+			l.Status, l.Tried, l.Error = failed, now, i18n.F("Cefiro no puede guardar en su carpeta de datos, así que no ha buscado: %v", "Cefiro cannot save in its data folder, so it did not look: %v", err)
+			w.mu.Unlock()
+		}
 		return // it could not remember having asked
 	}
 	w.busy(true)

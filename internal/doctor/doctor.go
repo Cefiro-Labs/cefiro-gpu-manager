@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"cefiro-gpu-manager/internal/config"
@@ -15,6 +16,7 @@ import (
 	"cefiro-gpu-manager/internal/i18n"
 	"cefiro-gpu-manager/internal/model"
 	"cefiro-gpu-manager/internal/pci"
+	"cefiro-gpu-manager/internal/platform"
 )
 
 // Input is what is already known when the checks run.
@@ -153,7 +155,8 @@ type env struct {
 	in     Input
 	st     *model.State
 	gpus   []*model.GPU
-	params []string // the kernel command line, split
+	params []string                        // the kernel command line, split
+	files  func() (platform.Package, bool) // what the system knows of the files that xe loads
 
 	ready  chan struct{} // closed once the logs and the guests are read
 	limit  <-chan struct{}
@@ -176,15 +179,21 @@ func newEnv(ctx context.Context, h host.Host, in Input, wait time.Duration) *env
 		line, _ = host.ReadString(h, "/proc/cmdline")
 	}
 	e.params = strings.Fields(line)
-	ctx, cancel := context.WithTimeout(ctx, wait)
-	e.limit = ctx.Done()
+	// Some tools take long to answer: what is found wrong is told without them.
+	e.files = sync.OnceValues(func() (platform.Package, bool) {
+		ctx, cancel := context.WithTimeout(ctx, wait*3/4)
+		defer cancel()
+		return platform.Drivers(ctx, h).Files()
+	})
+	reading, cancel := context.WithTimeout(ctx, wait)
+	e.limit = reading.Done()
 	go func() {
 		defer cancel()
 		defer close(e.ready)
 		// A panic here would take the whole app down: it is not inside a rule.
 		defer func() { _ = recover() }()
 		e.guests = readGuests(h)
-		e.logs = readLog(ctx, h)
+		e.logs = readLog(reading, h)
 	}()
 	return e
 }
@@ -330,6 +339,17 @@ func (e *env) splitAtBoot() i18n.Text {
 	return T("Para que se creen en cada arranque, elige «Repartida para varias VM» en la página Arranque. Instalar el servicio sin elegir ese modo no basta.", "To have them created at every boot, choose \"Split for several VMs\" on the Boot page. Installing the service without choosing that mode is not enough.")
 }
 
+// sdboot reports whether sdbootutil writes the entries of the bootloader: then neither
+// /etc/default/grub nor its tools count, also where the system is replaced whole.
+func (e *env) sdboot() bool {
+	if e.st.Host.Platform != model.SUSE || !host.HasCommand(e.h, "sdbootutil") {
+		return false
+	}
+	return e.st.Boot.Bootloader == "systemd-boot" || slices.ContainsFunc([]string{"/boot/efi", "/efi", "/boot"}, func(d string) bool {
+		return len(host.Glob(e.h, d+"/loader/entries", "*.conf")) > 0
+	})
+}
+
 // without tells how to take a parameter off the kernel's command line.
 func (e *env) without(p string) i18n.Text {
 	switch b := e.st.Boot; {
@@ -337,10 +357,10 @@ func (e *env) without(p string) i18n.Text {
 		return F("Quita «%s» en la página Arranque y reinicia.", "Remove \"%s\" on the Boot page and restart.", p)
 	case e.h.Exists("/run/ostree-booted"):
 		return F("Ejecuta «rpm-ostree kargs --delete=%s» y reinicia.", "Run \"rpm-ostree kargs --delete=%s\" and restart.", p)
+	case e.sdboot():
+		return F("Quita «%s» de /etc/kernel/cmdline, ejecuta «sdbootutil update-all-entries» y reinicia.", "Remove \"%s\" from /etc/kernel/cmdline, run \"sdbootutil update-all-entries\" and restart.", p)
 	case e.st.Host.Platform == model.SUSE && host.HasCommand(e.h, "transactional-update"):
 		return F("Quita «%s» de /etc/default/grub, ejecuta «transactional-update grub.cfg» y reinicia.", "Remove \"%s\" from /etc/default/grub, run \"transactional-update grub.cfg\" and restart.", p)
-	case e.st.Host.Platform == model.SUSE && host.HasCommand(e.h, "sdbootutil"):
-		return F("Quita «%s» de /etc/kernel/cmdline, ejecuta «sdbootutil update-all-entries» y reinicia.", "Remove \"%s\" from /etc/kernel/cmdline, run \"sdbootutil update-all-entries\" and restart.", p)
 	case b.Bootloader == "grub":
 		return F("Quita «%s» de /etc/default/grub o de /etc/default/grub.d/, ejecuta «update-grub» o «grub2-mkconfig», el que tenga tu sistema, y reinicia.",
 			"Remove \"%s\" from /etc/default/grub or /etc/default/grub.d/, run \"update-grub\" or \"grub2-mkconfig\", whichever your system has, and restart.", p)
@@ -355,10 +375,10 @@ func (e *env) with(p string) i18n.Text {
 		return F("Añade «%s» en la página Arranque y reinicia.", "Add \"%s\" on the Boot page and restart.", p)
 	case e.h.Exists("/run/ostree-booted"):
 		return F("Ejecuta «rpm-ostree kargs --append=%s» y reinicia.", "Run \"rpm-ostree kargs --append=%s\" and restart.", p)
+	case e.sdboot():
+		return F("Añade «%s» a la línea de /etc/kernel/cmdline, ejecuta «sdbootutil update-all-entries» y reinicia.", "Add \"%s\" to the line in /etc/kernel/cmdline, run \"sdbootutil update-all-entries\" and restart.", p)
 	case e.st.Host.Platform == model.SUSE && host.HasCommand(e.h, "transactional-update"):
 		return F("Añade «%s» a la línea de /etc/default/grub, ejecuta «transactional-update grub.cfg» y reinicia.", "Add \"%s\" to the line in /etc/default/grub, run \"transactional-update grub.cfg\" and restart.", p)
-	case e.st.Host.Platform == model.SUSE && host.HasCommand(e.h, "sdbootutil"):
-		return F("Añade «%s» a la línea de /etc/kernel/cmdline, ejecuta «sdbootutil update-all-entries» y reinicia.", "Add \"%s\" to the line in /etc/kernel/cmdline, run \"sdbootutil update-all-entries\" and restart.", p)
 	case b.Bootloader == "grub":
 		return F("Añade «%s» a GRUB_CMDLINE_LINUX en /etc/default/grub, ejecuta «update-grub» o «grub2-mkconfig», el que tenga tu sistema, y reinicia.",
 			"Add \"%s\" to GRUB_CMDLINE_LINUX in /etc/default/grub, run \"update-grub\" or \"grub2-mkconfig\", whichever your system has, and restart.", p)

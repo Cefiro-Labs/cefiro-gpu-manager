@@ -309,7 +309,7 @@ var (
 	vfioName     = regexp.MustCompile(`\bvfio[-_]pci\b`)
 	// shellWrite finds the attributes that a command writes. Those it only reads or
 	// looks for do nothing to the card.
-	shellWrite = regexp.MustCompile(`(?:>|\btee(?:\s+-\S+)*\s|\bof=)\s*(?:[^\s;|&<>()]*/)?["']?(sriov_numvfs|driver_override|unbind|bind|new_id|drivers_probe)["']?(?:[\s;|&)\x60]|$)`)
+	shellWrite = regexp.MustCompile(`(?:>\|?|\btee(?:\s+-\S+)*\s|\bof=)\s*(?:[^\s;|&<>()]*/)?["']?(sriov_numvfs|driver_override|unbind|bind|new_id|drivers_probe)["']?(?:[\s;|&)\x60]|$)`)
 	// inner is a command whose output becomes part of another.
 	inner = regexp.MustCompile("\\$\\([^()]*\\)|`[^`]*`")
 	// shellBlock finds the words that open or close something in a script.
@@ -353,7 +353,7 @@ func (m *machine) about(l string, g *model.GPU) (yes, sure bool) {
 // the card: so the line is read once more for each one that is taken out.
 func writes(l string) []string {
 	var out []string
-	for before := ""; l != before; {
+	for before, n := "", 0; l != before && n < 8; n++ {
 		for _, w := range shellWrite.FindAllStringSubmatch(l, -1) {
 			out = append(out, w[1])
 		}
@@ -577,7 +577,7 @@ func (m *machine) scripts(cmd string) []source {
 		if n, err := strconv.Atoi(f[1]); err != nil || n > enough {
 			continue
 		}
-		if t := text(m.h, f[2]); strings.HasPrefix(t, "#!") || strings.HasSuffix(f[2], ".sh") {
+		if t := text(m.h, f[2]); strings.HasPrefix(t, "#!") || strings.HasSuffix(f[2], ".sh") || t != "" && strings.IndexByte(t[:min(len(t), 512)], 0) < 0 {
 			out = append(out, source{f[2], t})
 		}
 	}
@@ -587,9 +587,11 @@ func (m *machine) scripts(cmd string) []source {
 // rival is a service of somebody else that creates partitions, or an init script of
 // TrueNAS, which is what plays that part there.
 type rival struct {
-	source        // the unit or the command, with the scripts it runs
-	name   string // how it is called on the page, and by the plans
-	line   string // the command that does it
+	source          // the unit, without its commands
+	name   string   // how it is called on the page, and by the plans
+	line   string   // the command that does it
+	parts  []string // of its scripts, those that decide about some card
+	vague  bool     // what it does depends on something that cannot be told from here
 	// How it is told to run at boot, or not to: first the command, then in words.
 	start, stop host.Cmd
 	on, off     i18n.Text
@@ -598,7 +600,10 @@ type rival struct {
 // webUnit is the app itself, when it is installed without Docker.
 const webUnit = "cefiro-gpu-manager.service"
 
-var execLine = regexp.MustCompile(`(?m)^\s*Exec\w+\s*=.*$`)
+// unitNote is a comment, which may be in the middle of a command that goes on.
+var unitNote = regexp.MustCompile(`(?m)^[ \t]*[#;].*\n`)
+
+var execLine = regexp.MustCompile(`(?m)^\s*Exec(?:Condition|Start|StartPre|StartPost)\s*=.*$`)
 
 func (m *machine) readRivals() {
 	for _, p := range host.Glob(m.h, unitDir, "*.service") {
@@ -610,20 +615,17 @@ func (m *machine) readRivals() {
 		if !on && !strings.HasPrefix(name, "arc-") {
 			continue
 		}
-		r := rival{source: source{p, strings.ReplaceAll(text(m.h, p), "\\\n", " ")}, name: name,
+		unit := strings.ReplaceAll(unitNote.ReplaceAllString(text(m.h, p), ""), "\\\n", " ")
+		r := rival{source: source{p, uncommented(execLine.ReplaceAllString(unit, ""))}, name: name,
 			start: onHost("systemctl", "enable", name), stop: onHost("systemctl", "disable", name),
 			on: i18n.F("systemctl enable %s", "systemctl enable %s", name), off: i18n.F("con «systemctl disable %s»", "with \"systemctl disable %s\"", name)}
-		if !on {
-			m.idle = append(m.idle, r)
-			continue
-		}
-		if strings.Contains(plainLine(r.text), "sriov_numvfs") {
-			r.line = name
-		}
-		for _, l := range execLine.FindAllString(r.text, -1) {
+		r.vague = depend.MatchString(unit)
+		for _, l := range execLine.FindAllString(unit, -1) {
 			m.runs(&r, l)
 		}
-		if r.line != "" {
+		if !on {
+			m.idle = append(m.idle, r)
+		} else if r.line != "" {
 			m.rivals = append(m.rivals, r)
 		}
 	}
@@ -656,14 +658,55 @@ func (m *machine) readRivals() {
 	}
 }
 
-// runs adds a command to what a rival does, with the scripts that it calls.
+// runs adds a command to what a rival does, with the part of each script that it calls.
 func (m *machine) runs(r *rival, command string) {
-	all := command
-	for _, s := range m.scripts(command) {
-		all += "\n" + s.text
+	parts := []string{uncommented(command)}
+	does := parts[0]
+	if c := shellC.FindStringSubmatchIndex(does); c != nil { // sh -c '...'
+		quote, end := does[c[2]], c[3]
+		for end < len(does) && does[end] != quote {
+			if does[end] == '\\' && quote == '"' {
+				end++
+			}
+			end++
+		}
+		if end < len(does) {
+			before, after := does[:c[0]], does[end+1:]
+			parts = []string{does[c[3]:end], before, strings.TrimLeft(after, "; ")}
+			r.vague = r.vague || !oneRun.MatchString(before) || !redirects.MatchString(after)
+		}
 	}
-	if r.text += "\n" + all; strings.Contains(all, "sriov_numvfs") {
-		r.line = strings.TrimSpace(command)
+	for _, s := range m.scripts(command) {
+		t := uncommented(s.text)
+		args, known := given(command, s.path)
+		if !known {
+			args = []string{""}
+		}
+		for _, a := range args {
+			p, ok := part(t, a, known)
+			parts = append(parts, p)
+			r.vague = r.vague || !ok
+		}
+		// Every time that it is run counts.
+		runs := strings.Split(uncommented(command), s.path)
+		for i, before := range runs[:len(runs)-1] {
+			if i > 0 { // after the one before, with its arguments
+				_, next, found := strings.Cut(before, ";")
+				if before = next; !found || strings.ContainsAny(strings.Split(runs[i], ";")[0], "&|") {
+					before = "?"
+				}
+			}
+			r.vague = r.vague || !oneRun.MatchString(before)
+		}
+		r.vague = r.vague || len(runs) == 1
+	}
+	for _, p := range parts {
+		if len(changes(p)) > 0 {
+			r.parts = append(r.parts, p)
+			if r.line == "" {
+				r.line = strings.TrimSpace(command)
+			}
+		}
 	}
 }
 
@@ -676,44 +719,35 @@ func (m *machine) rival(name string) rival {
 	return m.rivals[i]
 }
 
-var comment = regexp.MustCompile(`(?m)(^|\s)#.*$`)
-
-// splits reports whether a service is about this card. A network card may have one
-// just like it, so what it runs has to name ours. sure is false when it names
-// nothing: then it is shown, and never touched.
-func (m *machine) splits(r rival, g *model.GPU) (yes, sure bool) {
-	runs := strings.ToLower(comment.ReplaceAllString(r.text, ""))
-	if yes, sure = m.about(runs, g); yes && sure {
-		return true, true
-	}
-	if !yes && (loneBDF.MatchString(runs) || pciID.MatchString(runs) || strings.Contains(runs, "drm/card") || strings.Contains(runs, "class/net/")) {
-		return false, true // something else
-	}
-	if strings.HasPrefix(path.Base(r.path), "arc-") {
-		return true, true
-	}
-	return slices.ContainsFunc(strings.Split(runs, "\n"), func(l string) bool { return slices.Contains(writes(l), "sriov_numvfs") }), false
-}
-
 // unitConflicts finds the rivals that split the card, like the arc-sriov.service
 // that owners wrote before this app existed.
 func (m *machine) unitConflicts(g *model.GPU) []conflict {
 	var out []conflict
 	for _, r := range m.rivals {
 		name := r.name
-		switch yes, sure := m.splits(r, g); {
-		case !yes:
+		makes, sure := m.does(r, g)
+		c := conflict{Conflict: model.Conflict{File: r.path, Line: r.line}}
+		switch {
+		case makes == "":
 			continue
+		case !sure && makes == model.ModeVFIO:
+			c.Explain = i18n.T(
+				name+" puede quitarle la tarjeta a xe en cada arranque para dársela a una VM, pero no he podido comprobarlo. No lo toco. Si lo hace, desactívalo a mano "+r.off.ES+": pasarla de un driver a otro con el host ya en marcha ha llegado a colgar equipos enteros.",
+				name+" may take the card away from xe at every boot to give it to a VM, but I could not check it. I leave it alone. If it does, disable it by hand "+r.off.EN+": moving it from one driver to another with the host already running has hung whole machines.")
 		case !sure:
-			out = append(out, conflict{Conflict: model.Conflict{File: r.path, Line: r.line, Explain: i18n.T(
-				name+" crea particiones al arrancar, pero no dice en qué tarjeta de una forma que yo pueda comprobar. No lo toco, porque podría ser de una tarjeta de red. Si es de esta, desactívalo a mano "+r.off.ES+": se estorbaría con lo que elijas aquí.",
-				name+" creates partitions at boot, but does not say on which card in a way that I can check. I leave it alone, because it could be for a network card. If it is for this one, disable it by hand "+r.off.EN+": it would get in the way of what you choose here.")}})
-			continue
+			c.Explain = i18n.T(
+				name+" puede crear particiones en esta tarjeta al arrancar, pero no he podido comprobarlo. No lo toco, porque podría ser de otra, como una de red, o hacer algo más. Si es de esta, desactívalo a mano "+r.off.ES+": se estorbaría con lo que elijas aquí.",
+				name+" may create partitions on this card at boot, but I could not check it. I leave it alone, because it could be for another one, such as a network card, or do something else. If it is for this one, disable it by hand "+r.off.EN+": it would get in the way of what you choose here.")
+		case makes == model.ModeVFIO:
+			c.makes, c.breaks, c.unit = makes, allModes, name
+			c.Explain = i18n.F("%s le quita la tarjeta a xe en cada arranque para dársela a una VM, con el host ya en marcha, y eso ha llegado a colgar equipos enteros. Cefiro lo deja decidido desde el arranque.",
+				"%s takes the card away from xe at every boot to give it to a VM, with the host already running, which has hung whole machines. Cefiro settles it from boot on.", name)
+		default:
+			c.makes, c.breaks, c.unit = makes, allModes, name
+			c.Explain = i18n.F("%s reparte la tarjeta en cada arranque con su propia configuración, y para eso la pasa a xe aunque la hayas reservado. Con Cefiro haciendo lo mismo, el segundo en llegar fallaría.",
+				"%s splits the card at every boot with settings of its own, and moves it to xe to do so even if you have reserved it. With Cefiro doing the same, whoever comes second would fail.", name)
 		}
-		out = append(out, conflict{Conflict: model.Conflict{File: r.path, Line: r.line, Explain: i18n.F(
-			"%s reparte la tarjeta en cada arranque con su propia configuración, y para eso la pasa a xe aunque la hayas reservado. Con Cefiro haciendo lo mismo, el segundo en llegar fallaría.",
-			"%s splits the card at every boot with settings of its own, and moves it to xe to do so even if you have reserved it. With Cefiro doing the same, whoever comes second would fail.", name)},
-			makes: model.ModeSRIOV, breaks: allModes, unit: name})
+		out = append(out, c)
 	}
 	return out
 }

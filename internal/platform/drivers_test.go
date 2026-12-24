@@ -157,7 +157,9 @@ func TestOtherTools(t *testing.T) {
 		says                 string
 		commands             []string
 	}{
-		{"dnf, a heading and an epoch", "dnf", dnf5, "", model.Fedora, 100, "linux-firmware 20261117-1.fc45", "newer version of \"linux-firmware\" and \"kernel-core\"", []string{"dnf upgrade --refresh linux-firmware kernel-core; dracut -f --regenerate-all"}},
+		{"dnf, a heading and an epoch", "dnf", dnf5, "", model.Fedora, 100, "linux-firmware 20261117-1.fc45", "newer version of \"linux-firmware\" and \"kernel-core\"", []string{"dnf upgrade --refresh; dracut -f --regenerate-all"}},
+		{"dnf, only the kernel", "dnf", "kernel-core.x86_64 7.3.11-200.fc45 updates\n", "", model.Fedora, 100, "kernel-core 7.3.11-200.fc45", "newer version of \"kernel-core\"", []string{"dnf upgrade --refresh"}},
+		{"dnf, only the files", "dnf", "linux-firmware.noarch 1:20261117-1.fc45 updates\n", "", model.Fedora, 100, "linux-firmware 20261117-1.fc45", "newer version of \"linux-firmware\"", []string{"dnf upgrade --refresh linux-firmware; dracut -f --regenerate-all"}},
 		{"dnf, nothing", "dnf", "", "", model.Fedora, 0, "", "dnf proposes nothing newer", []string{"dnf check-update --refresh"}},
 		{"dnf without its lists", "dnf", "", "Error: Cache-only enabled but no cache for 'baseos'", model.Fedora, 1, "", "dnf does not have the list", []string{"dnf check-update --refresh"}},
 		{"zypper, nothing", "zypper", "<stream>\n<update-status version=\"0.6\">\n<update-list>\n</update-list>\n</update-status>\n</stream>", "", model.SUSE, 0, "", "zypper dup proposes nothing newer", []string{"zypper refresh"}},
@@ -188,6 +190,43 @@ func TestOtherTools(t *testing.T) {
 	h.Set("/usr/sbin/transactional-update", "")
 	if d := Drivers(t.Context(), h); len(d.Packages) > 0 || len(d.Commands) > 0 || !strings.Contains(d.How.EN, "does not check") {
 		t.Errorf("a system that is replaced whole: %+v", d)
+	}
+}
+
+func TestReinstall(t *testing.T) {
+	for p, want := range map[model.Platform]string{
+		model.Fedora: "dnf reinstall ", model.SUSE: "zypper install --force kernel-firmware-i915", model.Arch: "pacman -S ", model.Proxmox: "apt update; apt install --reinstall ",
+	} {
+		for _, release := range []string{"", leap} {
+			if release != "" && p != model.SUSE {
+				continue
+			}
+			h := sim.New(sim.Options{Platform: p})
+			if release != "" {
+				h.Set("/etc/os-release", release)
+			}
+			if f, ok := Drivers(t.Context(), h).Files(); !ok || !strings.HasPrefix(f.Reinstall(), want) {
+				t.Errorf("%s: %t %q", p, ok, f.Reinstall())
+			}
+		}
+	}
+}
+
+// zypper downloads what it has never read, whatever it is told.
+func TestZypperWithoutItsLists(t *testing.T) {
+	h := sim.New(sim.Options{Platform: model.SUSE})
+	h.Set("/etc/zypp/repos.d/a.repo", "[openSUSE:repo-oss]\nenabled=1\nbaseurl=http://x\n[debug]\nenabled=0\n")
+	asked := 0
+	h.Handle("zypper", func(context.Context, host.Cmd) (host.Result, error) {
+		asked++
+		return sim.OK("<update-status></update-status>")
+	})
+	if d := Drivers(t.Context(), h); asked != 0 || !strings.Contains(d.How.EN, "does not have the list") || !slices.Equal(d.Commands, []string{"zypper refresh"}) {
+		t.Errorf("%d %+v", asked, d)
+	}
+	h.Set("/var/cache/zypp/solv/openSUSE:repo-oss/solv", "x")
+	if d := Drivers(t.Context(), h); asked != 1 || !strings.Contains(d.How.EN, "proposes nothing newer") {
+		t.Errorf("%d %+v", asked, d)
 	}
 }
 
@@ -254,6 +293,10 @@ func TestNewerFiles(t *testing.T) {
 		how, command := NewerFiles(h)
 		if !strings.Contains(how.EN, c.says) || c.not != "" && strings.Contains(how.EN, c.not) || how.ES == "" || command != c.command {
 			t.Errorf("%s: %q %q", name, how.EN, command)
+		}
+		h.Set("/run/ostree-booted", "")
+		if how, command := NewerFiles(h); !strings.Contains(how.EN, "update it whole") || command != "" {
+			t.Errorf("%s, replaced whole: %q %q", name, how.EN, command)
 		}
 		if c.p == model.Proxmox && strings.Contains(how.EN+command, "firmware-intel-graphics") {
 			t.Errorf("%s: that package conflicts with its own: %q", name, command)

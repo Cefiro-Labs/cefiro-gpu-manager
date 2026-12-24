@@ -51,6 +51,7 @@ func TestNewerKernel(t *testing.T) {
 		"Tumbleweed":                {system(model.SUSE, ""), 6, 18, "normal updates", "zypper dup"},
 		"Tumbleweed, fan":           {system(model.SUSE, ""), 7, 5, "February 2027", ""},
 		"Leap 16":                   {system(model.SUSE, leap), 6, 17, "stay on Linux 6.12", ""},
+		"Leap 16, fan":              {system(model.SUSE, leap), 7, 5, "February 2027", ""},
 		"Leap 15, for the B50":      {system(model.SUSE, leap), 6, 12, "version 16", ""},
 		"MicroOS":                   {fixed, 6, 18, "your system's tools", ""},
 		"Ubuntu 26.04":              {system(model.Debian, noble26), 7, 0, "normal updates", "apt install linux-generic"},
@@ -98,6 +99,18 @@ func TestBackportedDriver(t *testing.T) {
 		h.Set("/lib/modules/"+r+"/modules.alias", "alias a b\n"+alias)
 		if _, _, got := TooOld(h, "e212"); got != old {
 			t.Errorf("%q: %t", alias, got)
+		}
+	}
+}
+
+// Linux 6.11 lists the first cards, but its xe only takes them with force_probe.
+func TestListedButNotTaken(t *testing.T) {
+	h := sim.New(sim.Options{})
+	for r, old := range map[string]bool{"6.11.0-29-generic": true, "6.10.3": true, "6.4.0-150700.53-default": false} {
+		h.Set("/proc/sys/kernel/osrelease", r+"\n")
+		h.Set("/lib/modules/"+r+"/modules.alias", "alias pci:v00008086d0000E212sv*sd*bc03sc*i* xe\n")
+		if _, _, got := TooOld(h, "e212"); got != old {
+			t.Errorf("%s: %t", r, got)
 		}
 	}
 }

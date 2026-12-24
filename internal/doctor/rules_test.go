@@ -536,6 +536,15 @@ func TestRules(t *testing.T) {
 	}
 }
 
+// The page no longer has that button.
+func TestNoRefreshButton(t *testing.T) {
+	for _, l := range ruleTexts(t) {
+		if l = strings.ToLower(l); strings.Contains(l, "refresh sensors") || strings.Contains(l, "refrescar sensores") || strings.Contains(l, "refrescar los sensores") {
+			t.Error(l)
+		}
+	}
+}
+
 func TestOlder(t *testing.T) {
 	for _, c := range []struct {
 		a, b string
@@ -598,7 +607,10 @@ func TestNewerBlobs(t *testing.T) {
 		if c.release != "" {
 			s.h.Set("/etc/os-release", c.release)
 		}
-		s.h.Handle("apt-cache", func(context.Context, host.Cmd) (host.Result, error) {
+		s.h.Handle("apt-cache", func(ctx context.Context, _ host.Cmd) (host.Result, error) {
+			if ctx.Err() != nil {
+				return host.Result{}, ctx.Err()
+			}
 			if c.apt == "" {
 				return host.Result{Code: 1}, nil
 			}

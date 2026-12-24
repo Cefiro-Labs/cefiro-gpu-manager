@@ -129,6 +129,8 @@ func Kernel(h host.Host, major, minor int) (string, bool) {
 	return r, a > major || a == major && b >= minor
 }
 
+var early = regexp.MustCompile(`^6\.1[01]\b`)
+
 // firstKernel is the first Linux whose xe knows each card.
 var firstKernel = map[string][2]int{
 	"e20b": {6, 12}, "e20c": {6, 12}, "e212": {6, 12},
@@ -147,6 +149,9 @@ func TooOld(h host.Host, device string) (major, minor int, old bool) {
 // knows reports whether the xe of a kernel says that it takes a card. Some systems, like
 // Red Hat's, keep the number of an old Linux and put newer drivers in it.
 func knows(h host.Host, release, device string) bool {
+	if early.MatchString(release) && firstKernel[device] == [2]int{6, 12} {
+		return false // there xe lists them, but only takes them with force_probe
+	}
 	return regexp.MustCompile(`(?mi)^alias pci:v00008086d0000` + device + `\S* xe$`).MatchString(text(h, "/lib/modules/"+strings.TrimSpace(release)+"/modules.alias"))
 }
 
@@ -238,8 +243,8 @@ func NewerKernel(h host.Host, major, minor int) (how, why i18n.Text, commands []
 			how = i18n.T("Hace falta la versión 16 de tu sistema, que trae Linux 6.12.", "It takes version 16 of your system, which brings Linux 6.12.")
 			break
 		}
-		return i18n.T("openSUSE Leap 16 y SUSE Linux Enterprise 16 se quedan en Linux 6.12. El repositorio «Kernel:stable:Backport» de openSUSE tiene uno más nuevo, pero sin el soporte normal del sistema. openSUSE Tumbleweed sí lo trae.",
-			"openSUSE Leap 16 and SUSE Linux Enterprise 16 stay on Linux 6.12. The \"Kernel:stable:Backport\" repository of openSUSE has a newer one, but without the normal support of the system. openSUSE Tumbleweed does bring it."), why, nil
+		how = i18n.T("openSUSE Leap 16 y SUSE Linux Enterprise 16 se quedan en Linux 6.12. El repositorio «Kernel:stable:Backport» de openSUSE tiene uno más nuevo, pero sin el soporte normal del sistema. openSUSE Tumbleweed sí lo trae.",
+			"openSUSE Leap 16 and SUSE Linux Enterprise 16 stay on Linux 6.12. The \"Kernel:stable:Backport\" repository of openSUSE has a newer one, but without the normal support of the system. openSUSE Tumbleweed does bring it.")
 	case model.Arch:
 		if !strings.Contains(name, "Manjaro") { // which has its own tool for it
 			usual("Arch", "pacman -Syu")

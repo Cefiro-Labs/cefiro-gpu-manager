@@ -62,7 +62,7 @@ func (p Package) Reinstall() string {
 	switch p.tool {
 	case "dnf":
 		return remade("dnf reinstall "+p.Name, p.Name)
-	case "zypper":
+	case "zypper", "zypper dup":
 		return "zypper install --force " + p.Name
 	case "pacman":
 		return "pacman -S " + p.Name
@@ -211,7 +211,10 @@ func update(tool string, names ...string) string {
 	l := strings.Join(names, " ")
 	switch tool {
 	case "dnf":
-		return remade("dnf upgrade --refresh "+l, names...)
+		if slices.ContainsFunc(names, func(n string) bool { return strings.HasPrefix(n, "kernel") }) {
+			l = "" // one part of the kernel alone would start without the drivers of the others
+		}
+		return remade(strings.TrimSpace("dnf upgrade --refresh "+l), names...)
 	case "zypper":
 		return "zypper refresh; zypper update " + l
 	case "zypper dup": // there, updating packages one by one is not supported
@@ -312,6 +315,9 @@ func NewerFiles(h host.Host) (how i18n.Text, command string) {
 	f := text(h, "/etc/os-release")
 	pkg := func(es, en string) i18n.Text {
 		return i18n.T("Actualiza en el host el paquete "+es+" y reinicia.", "Update the "+en+" package on the host and restart.")
+	}
+	if Fixed(h) {
+		return i18n.T("En tu sistema estos archivos vienen con todo lo demás: actualízalo entero con su propia herramienta y reinicia.", "On your system these files come with everything else: update it whole with its own tool and restart."), ""
 	}
 	switch p {
 	case model.TrueNAS:

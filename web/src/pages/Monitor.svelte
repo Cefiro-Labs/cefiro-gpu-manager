@@ -248,7 +248,7 @@
       </div>
       <Help about={t('Las líneas de las gráficas', 'The lines of the charts')}>
         <p>{t('Cada punto es la media de sus vecinos. Al pasar por encima se lee entre qué valores se ha movido.', 'Every point is the average of its neighbours. Pointing at one tells between which values it has moved.')}</p>
-        <p>{t('Mientras la tarjeta descansa se leen menos los sensores, para no impedirle que baje el consumo.', 'While the card rests, the sensors are read less often, so as not to keep it from saving power.')}</p>
+        <p>{t('Mientras la tarjeta descansa se leen menos los sensores, para no impedirle que baje el consumo. Si está dormida no se leen: el uso sale como 0 y las demás cifras como «–» hasta que vuelva a trabajar.', 'While the card rests, the sensors are read less often, so as not to keep it from saving power. If it is asleep they are not read at all: the load shows as 0 and the other figures as “–” until it works again.')}</p>
         {#if marks.length && sections.length}<p>{t('Las líneas verticales de puntos son cambios, avisos y VM que arrancan o se apagan.', 'The vertical dotted lines are changes, warnings and VMs that start or stop.')} <a href="#/monitor/logs">{t('Ver en Registros', 'See them in Logs')}</a></p>{/if}
       </Help>
     </div>

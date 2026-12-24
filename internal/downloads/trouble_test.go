@@ -87,6 +87,33 @@ func TestCannotSave(t *testing.T) {
 	}
 }
 
+// Whoever asks to look learns that it could not be done, and the page stops waiting.
+func TestLookWithoutADisk(t *testing.T) {
+	t.Parallel()
+	x := open(t)
+	x.lvfs(cab{"intel-arc-bmg-21.1190.cab", "new", "new image"})
+	x.w.Look()
+	x.turn()
+	good := x.w.memory().LVFS
+	undo := x.jam()
+	told := 0
+	x.w.o.Changed = func() { told++ }
+	if err := x.w.Look(); err != nil {
+		t.Fatal(err)
+	}
+	before := told
+	x.turn()
+	if s := x.w.State(context.Background()); s.Looking || told == before || s.Looks[0].Status != failed || !strings.Contains(s.Looks[0].Error.EN, "cannot save") || !s.Looks[0].Tried.After(good.Tried) || !s.Looks[0].Good.Equal(good.Good) {
+		t.Errorf("%d %+v", told-before, s)
+	}
+	undo()
+	x.w.Look()
+	x.turn()
+	if s := x.w.State(context.Background()); s.Looks[0].Status != fine {
+		t.Errorf("%+v", s.Looks)
+	}
+}
+
 // The disk fails just when a driver has arrived: nothing breaks.
 func TestCannotSaveAtTheEnd(t *testing.T) {
 	t.Parallel()
