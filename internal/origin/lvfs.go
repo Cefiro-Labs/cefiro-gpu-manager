@@ -146,7 +146,7 @@ func VerifyCatalogue(jcat, data []byte) (at time.Time, err error) {
 	list := signatures(items)
 	why := []error{fmt.Errorf("%d signatures", len(list))}
 	for _, s := range list {
-		if at, err = lvfsSigned(s, data); err == nil {
+		if at, err = lvfsSigned(s, data, false); err == nil {
 			return at, nil
 		}
 		why = append(why, err)
@@ -165,17 +165,37 @@ func signatures(items []jcatItem) (out []string) {
 	return out[:min(len(out), maxBlobs)]
 }
 
-func lvfsSigned(text string, data []byte) (at time.Time, err error) {
+func lvfsSigned(text string, data []byte, historical bool) (at time.Time, err error) {
 	p, _ := pem.Decode([]byte(text))
 	if p == nil {
 		return at, errPKCS7
 	}
-	s, err := verify(p.Bytes, data, x509.VerifyOptions{Roots: lvfsRoots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning}})
+	m, err := parse(p.Bytes)
 	if err != nil {
 		return at, err
 	}
-	if s.at.IsZero() {
+	if m.at.IsZero() {
 		return at, errors.New("the signature has no date")
+	}
+	opts := x509.VerifyOptions{Roots: lvfsRoots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning}}
+	if historical {
+		if m.at.After(time.Now().Add(24 * time.Hour)) {
+			return at, errors.New("the signature date is in the future")
+		}
+		opts.CurrentTime = m.at
+	} else {
+		opts.CurrentTime = time.Now()
+	}
+	s, err := m.verify(data, opts)
+	if err != nil && historical {
+		var ce x509.CertificateInvalidError
+		if errors.As(err, &ce) && ce.Reason == x509.Expired {
+			opts.CurrentTime = time.Now()
+			s, err = m.verify(data, opts)
+		}
+	}
+	if err != nil {
+		return at, err
 	}
 	return s.at.UTC(), nil
 }

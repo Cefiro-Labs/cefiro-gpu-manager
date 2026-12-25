@@ -34,7 +34,7 @@
     <span class="box"><input class="field num" type="number" aria-label={label} min={range.min} max={range.max} {step} {value} onfocus={() => (before = value)} oninput={typed} onblur={fix} /> {unit}</span>
   </div>
   <p class="small muted num">
-    {t(`De ${range.min} a ${range.max} ${unit}`, `From ${range.min} to ${range.max} ${unit}`)}{#if range.default !== undefined}{t(`, de fábrica ${range.default}`, `, factory value ${range.default}`)}{/if}
+    {range.min}–{range.max} {unit}{#if range.default !== undefined}{t(` · fábrica ${range.default}`, ` · factory ${range.default}`)}{/if}
   </p>
 </div>
 

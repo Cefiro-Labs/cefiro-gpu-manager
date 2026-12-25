@@ -71,6 +71,9 @@ func detect(h host.Host, bdf string) port {
 		p.method = "debugfs"
 	}
 	lock, err := host.ReadString(h, "/sys/kernel/security/lockdown")
+	if err != nil && h.Info().Container {
+		lock, err = host.ReadString(h, "/proc/1/root/sys/kernel/security/lockdown")
+	}
 	p.locked = err == nil && lock != "" && !strings.Contains(lock, "[none]")
 	_, err = host.ReadInt(h, p.quota(1))
 	p.quotas = err == nil && (p.method == "sysfs" || !p.locked)
@@ -247,10 +250,16 @@ func vfBarSizes(c pci.Config) uint32 {
 		vramBAR    = 2
 	)
 	p := c.ExtCap(capVFReBAR)
-	if p == 0 {
+	if p == 0 || p+12 > len(c) {
 		return 0
 	}
-	for i := 0; i < 6 && p+12 <= len(c); i, p = i+1, p+8 {
+	n := int((binary.LittleEndian.Uint32(c[p+8:]) >> 5) & 7)
+	if n == 0 {
+		n = 1
+	} else if n > 6 {
+		n = 6
+	}
+	for i := 0; i < n && p+12 <= len(c); i, p = i+1, p+8 {
 		if ctrl := binary.LittleEndian.Uint32(c[p+8:]); ctrl&7 == vramBAR {
 			return binary.LittleEndian.Uint32(c[p+4:]) >> 4
 		}

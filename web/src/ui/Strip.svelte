@@ -20,7 +20,7 @@
     /** What the whole strip measures, to draw a ruler under it. With 0 its place stays empty. */
     gib?: number
     /** The edge after segment i moved by delta units. */
-    onmove?: (i: number, delta: number) => void
+    onmove?: (i: number, delta: number) => number | void
   } = $props()
 
   let width = $state(1)
@@ -31,15 +31,16 @@
   const marks = $derived(gib ? Array.from({ length: Math.floor(gib) + 1 }, (_, n) => n) : [])
 
   function down(e: PointerEvent, i: number) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
     ;(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)
     drag = { i, x: e.clientX, done: 0 }
   }
   function move(e: PointerEvent) {
-    if (!drag || !onmove) return
+    if (!drag || !onmove || width <= 0) return
     const units = Math.round((((e.clientX - drag.x) / width) * total) / step) * step
     if (units === drag.done) return
-    onmove(drag.i, units - drag.done)
-    drag.done = units
+    const applied = onmove(drag.i, units - drag.done)
+    drag.done += typeof applied === 'number' ? applied : units - drag.done
   }
   function key(e: KeyboardEvent, i: number) {
     const d = { ArrowLeft: -1, ArrowRight: 1, PageDown: -4, PageUp: 4 }[e.key]

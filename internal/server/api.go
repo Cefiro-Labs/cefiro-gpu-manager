@@ -1,8 +1,8 @@
 package server
 
 import (
-	"archive/zip"
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -62,6 +62,8 @@ func status(err error) int {
 		return http.StatusConflict
 	case errors.Is(err, plan.ErrLocked):
 		return http.StatusForbidden
+	case errors.Is(err, plan.ErrStopping):
+		return http.StatusServiceUnavailable
 	}
 	return http.StatusBadRequest
 }
@@ -85,7 +87,6 @@ func (s *Server) routes(m *http.ServeMux) {
 			return f(r, g)
 		})
 	}
-	s.hub.after = s.state.drop
 
 	m.HandleFunc("POST /api/password", handle(s.postPassword))
 	m.HandleFunc("GET /api/state", handle(func(*http.Request) (any, error) { return s.state.get(), nil }))
@@ -136,6 +137,7 @@ func (s *Server) routes(m *http.ServeMux) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/zip")
+		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(p)+`"`)
 		http.ServeFile(w, r, p)
 	})
@@ -284,6 +286,7 @@ func (s *Server) getMetrics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	s.tele.WriteMetrics(w)
 }
 
@@ -614,12 +617,15 @@ func (s *Server) examine(ctx context.Context) []model.Check {
 
 func (s *Server) getBundle(w http.ResponseWriter, r *http.Request) {
 	in := s.doctorInput(r.Context())
-	w.Header().Set("Content-Type", "application/zip")
-	w.Header().Set("Content-Disposition", `attachment; filename="cefiro-gpu-manager-diagnostics-`+time.Now().Format("20060102-150405")+`.zip"`)
-	if err := doctor.Bundle(r.Context(), s.host, in, s.checks(r.Context(), in), w); err != nil {
-		// The headers are gone: leave a broken zip rather than one that looks whole.
-		zip.NewWriter(w).SetComment("incomplete: " + err.Error())
+	var buf bytes.Buffer
+	if err := doctor.Bundle(r.Context(), s.host, in, s.checks(r.Context(), in), &buf); err != nil {
+		reply(w, http.StatusInternalServerError, errorBody{Error: i18n.FromError(err)})
+		return
 	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Disposition", `attachment; filename="cefiro-gpu-manager-diagnostics-`+time.Now().UTC().Format("20060102-150405")+`.zip"`)
+	_, _ = w.Write(buf.Bytes())
 }
 
 // audit returns the last jobs of the log, newest first.

@@ -17,7 +17,7 @@ import (
 
 var (
 	timedOut   = regexp.MustCompile(`Completion-Wait loop timed out|IOTLB_INV_TIMEOUT|Invalidation Time-out Error`)
-	namesOther = regexp.MustCompile(`device=(?:[0-9a-f]{4}:)?([0-9a-f]{2}:)[0-9a-f]{2}\.[0-7]`)
+	namesOther = regexp.MustCompile(`device=((?:[0-9a-f]{4}:)?[0-9a-f]{2}:)[0-9a-f]{2}\.[0-7]`)
 )
 
 // pciHang looks for the trace of the hangs caused by ATS: the IOMMU waits for an
@@ -30,7 +30,13 @@ func pciHang(e *env) []model.Check {
 	ours := func(lines []string) (out []string) {
 		for _, l := range grep(lines, timedOut) {
 			m := namesOther.FindStringSubmatch(l)
-			if m == nil || slices.ContainsFunc(e.gpus, func(g *model.GPU) bool { return short(bus(g)) == m[1] }) {
+			if m == nil || slices.ContainsFunc(e.gpus, func(g *model.GPU) bool {
+				b := bus(g)
+				if len(m[1]) == 3 {
+					return b[5:] == m[1]
+				}
+				return b == m[1]
+			}) {
 				out = append(out, l)
 			}
 		}

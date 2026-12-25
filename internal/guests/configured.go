@@ -186,8 +186,21 @@ var byPath = regexp.MustCompile(`^/dev/dri/by-path/pci-([0-9a-f:.]+)-(?:card|ren
 // dri finds the device behind the graphics node given to a container. The whole
 // directory counts as the card alone: the VFs come along without being asked for.
 func (c *conf) dri(v string) []string {
-	src, _, _ := strings.Cut(v, ",")
-	src, _, _ = strings.Cut(strings.TrimPrefix(src, "path="), " ")
+	var src string
+	for i, part := range strings.Split(v, ",") {
+		part = strings.TrimSpace(part)
+		if p, ok := strings.CutPrefix(part, "path="); ok {
+			src = p
+			break
+		}
+		if i == 0 && !strings.Contains(part, "=") {
+			src = part
+		}
+	}
+	src, _, _ = strings.Cut(src, " ")
+	if src == "" {
+		return nil
+	}
 	if m := byPath.FindStringSubmatch(src); m != nil {
 		return c.match(m[1])
 	}

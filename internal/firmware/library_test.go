@@ -199,6 +199,9 @@ func TestInstallerThatGrowsTooMuch(t *testing.T) {
 			b.m.pause = time.Hour
 		}
 		b.h.Handle("7zzs", func(ctx context.Context, cmd host.Cmd) (host.Result, error) {
+			if len(cmd.Args) > 0 && cmd.Args[0] == "l" {
+				return sim.OK("")
+			}
 			out := strings.TrimPrefix(cmd.Args[3], "-o")
 			for i := range c.files {
 				p := filepath.Join(out, strconv.Itoa(i))

@@ -5,7 +5,7 @@
 
 ARG ALPINE=3.25
 # The version of Cefiro is written only here. A release needs its notes in docs/releases.
-ARG VERSION=0.1.1
+ARG VERSION=0.1.2
 
 # igsc writes the firmware. Distributions ship old versions or none, so it is built
 # from Intel's source, pinned by commit, and fully static: the native install uses

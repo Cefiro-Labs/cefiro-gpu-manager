@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -16,13 +17,20 @@ type hub struct {
 	clients map[chan []byte]bool
 	done    chan struct{}
 	dirty   map[*plan.Engine]bool
+	ended   []*plan.Job
+	seenEnd map[*plan.Engine]map[string]struct{}
 	timer   *time.Timer
 	// after runs once when a job ends.
 	after func()
 }
 
 func newHub() *hub {
-	return &hub{clients: map[chan []byte]bool{}, done: make(chan struct{}), dirty: map[*plan.Engine]bool{}}
+	return &hub{
+		clients: map[chan []byte]bool{},
+		done:    make(chan struct{}),
+		dirty:   map[*plan.Engine]bool{},
+		seenEnd: map[*plan.Engine]map[string]struct{}{},
+	}
 }
 
 func (h *hub) close() { close(h.done) }
@@ -48,32 +56,84 @@ func (h *hub) send(event string, v any) {
 }
 
 // jobChanged is called for every line of a job's log: the browsers get the job
-// at most five times a second.
+// at most five times a second. Terminal job states are captured immediately so
+// state invalidation is synchronous and completions are never dropped if a new
+// job starts before the next flush.
 func (h *hub) jobChanged(e *plan.Engine) {
+	jobs := e.Jobs()
+	var finished []*plan.Job
+	for _, summary := range jobs {
+		if summary.Finished == nil {
+			continue
+		}
+		h.mu.Lock()
+		_, already := h.seenEnd[e][summary.ID]
+		h.mu.Unlock()
+		if already {
+			break // Jobs() is newest first; older finished jobs were already captured
+		}
+		if full := e.Job(summary.ID); full != nil && full.Finished != nil {
+			finished = append(finished, full)
+		}
+	}
+	slices.Reverse(finished)
+
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	after := h.after
+	seen := h.seenEnd[e]
+	if seen == nil {
+		seen = map[string]struct{}{}
+		h.seenEnd[e] = seen
+	}
+	newlyEnded := false
+	for _, j := range finished {
+		if _, already := seen[j.ID]; already {
+			continue
+		}
+		seen[j.ID] = struct{}{}
+		h.ended = append(h.ended, j)
+		newlyEnded = true
+	}
+	if len(seen) > 100 {
+		keep := make(map[string]struct{}, len(jobs))
+		for _, j := range jobs {
+			if _, ok := seen[j.ID]; ok {
+				keep[j.ID] = struct{}{}
+			}
+		}
+		h.seenEnd[e] = keep
+	}
 	h.dirty[e] = true
 	if h.timer == nil {
 		h.timer = time.AfterFunc(200*time.Millisecond, h.flush)
+	}
+	h.mu.Unlock()
+
+	if newlyEnded && after != nil {
+		after()
 	}
 }
 
 func (h *hub) flush() {
 	h.mu.Lock()
 	engines := h.dirty
-	h.dirty, h.timer = map[*plan.Engine]bool{}, nil
-	after := h.after
+	ended := h.ended
+	h.dirty, h.ended, h.timer = map[*plan.Engine]bool{}, nil, nil
 	h.mu.Unlock()
+
+	sent := make(map[string]bool, len(ended))
+	for _, j := range ended {
+		h.send("job", j)
+		sent[j.ID] = true
+	}
 	for e := range engines {
 		jobs := e.Jobs()
-		if len(jobs) == 0 {
+		if len(jobs) == 0 || sent[jobs[0].ID] {
 			continue
 		}
-		j := e.Job(jobs[0].ID)
-		if j.Finished != nil && after != nil {
-			after()
+		if j := e.Job(jobs[0].ID); j != nil {
+			h.send("job", j)
 		}
-		h.send("job", j)
 	}
 }
 
@@ -98,12 +158,6 @@ func (s *Server) getEvents(w http.ResponseWriter, r *http.Request) {
 		rc.SetWriteDeadline(time.Now().Add(10 * time.Second))
 		_, err := w.Write(b)
 		return err == nil && rc.Flush() == nil
-	}
-	for _, m := range s.tele.Latest() {
-		b, _ := json.Marshal(m)
-		if !write(fmt.Appendf(nil, "event: sample\ndata: %s\n\n", b)) {
-			return
-		}
 	}
 	if !write([]byte(": hello\n\n")) {
 		return

@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -272,7 +273,7 @@ func (m *Manager) take(h *haul, f file) error {
 		}
 		switch path.Ext(f.name) {
 		case ".bin":
-			h.odd = append(h.odd, f.name)
+			h.odd = append(h.odd, cleanName(f.name))
 		case ".jcat":
 			h.jcat = f.data
 		}
@@ -402,6 +403,11 @@ func (m *Manager) save(ctx context.Context, f io.Writer, r io.Reader, max int64)
 
 const bmgFolder = "Graphics/ifwi/bmg"
 
+// listCmd inspects the firmware entries of a driver installer before unpacking.
+func listCmd(pkg string) host.Cmd {
+	return host.Cmd{Name: "7zzs", Args: []string{"l", "-slt", pkg, bmgFolder + "/*"}, Safe: true, Timeout: 5 * time.Minute}
+}
+
 // unpackCmd takes only the firmware out of a driver installer. It is a solid
 // RAR5 with a 256 MiB dictionary: most unpackers either refuse it or, worse,
 // succeed and leave nothing or empty files. The official 7zzs can do it.
@@ -415,6 +421,83 @@ var errBloated = i18n.Err(
 	"Este instalador trae muchos más datos de los que traen los de Intel, así que se ha descartado.",
 	"This installer holds far more data than Intel's do, so it was discarded.")
 
+// checkListing checks 7zzs -slt technical listing output before extraction: it bounds
+// file count and unpacked size, and rejects symlinks, hardlinks and path traversal.
+func checkListing(out string) error {
+	body := ""
+	switch {
+	case strings.HasPrefix(out, "----------\n"):
+		body = strings.TrimPrefix(out, "----------\n")
+	case strings.HasPrefix(out, "----------\r\n"):
+		body = strings.TrimPrefix(out, "----------\r\n")
+	default:
+		var ok bool
+		if _, body, ok = strings.Cut(out, "\n----------\n"); !ok {
+			if _, body, ok = strings.Cut(out, "\r\n----------\r\n"); !ok {
+				return nil
+			}
+		}
+	}
+	files, total := 0, int64(0)
+	inEntry := false
+	for line := range strings.Lines(body) {
+		line = strings.TrimRight(line, "\r\n")
+		if strings.TrimSpace(line) == "" {
+			inEntry = false
+			continue
+		}
+		k, v, ok := strings.Cut(line, " = ")
+		if !ok {
+			if k, v, ok = strings.Cut(line, "="); !ok {
+				continue
+			}
+			k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		}
+		switch k {
+		case "Path":
+			if !inEntry {
+				inEntry = true
+				if files++; files > maxFiles {
+					return errBloated
+				}
+			}
+			norm := strings.ReplaceAll(v, `\`, "/")
+			if norm == "" || strings.HasPrefix(norm, "/") || (len(norm) >= 2 && norm[1] == ':') ||
+				slices.Contains(strings.Split(norm, "/"), "..") {
+				return errBloated
+			}
+		case "Size":
+			if v == "" {
+				continue
+			}
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n < 0 {
+				return errBloated
+			}
+			if total += n; total > maxUnpacked {
+				return errBloated
+			}
+		case "Symbolic Link", "Hard Link":
+			if v != "" {
+				return errBloated
+			}
+		case "Mode":
+			if strings.HasPrefix(v, "l") {
+				return errBloated
+			}
+		case "Attributes":
+			fields := strings.Fields(v)
+			if len(fields) > 0 && strings.ContainsRune(fields[0], 'L') {
+				return errBloated
+			}
+			if len(fields) > 1 && strings.HasPrefix(fields[1], "l") {
+				return errBloated
+			}
+		}
+	}
+	return nil
+}
+
 // bloated tells whether what an archive has left in a folder is too much, for a
 // driver or for the disk.
 func (m *Manager) bloated(dir string) error {
@@ -422,6 +505,9 @@ func (m *Manager) bloated(dir string) error {
 	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // it is being written: it may be gone already
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			return errBloated
 		}
 		if i, err := d.Info(); err == nil && d.Type().IsRegular() {
 			total += i.Size()
@@ -447,10 +533,26 @@ func (m *Manager) importDriver(ctx context.Context, pkg string, run func(context
 	if run == nil {
 		run = m.h.Run
 	}
+	lres, lerr := run(ctx, listCmd(pkg))
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if lerr != nil {
+		why := lerr.Error()
+		if len(why) > 300 {
+			why = why[:300]
+		}
+		return nil, i18n.Err(
+			"No se ha podido sacar el firmware del instalador con 7zzs (el 7-Zip oficial; el de las distribuciones no sirve). Detalle: %[1]s",
+			"The firmware could not be taken out of the installer with 7zzs (the official 7-Zip; the one in distributions does not work). Detail: %[1]s", why)
+	}
+	if err := checkListing(lres.Stdout); err != nil {
+		return nil, err
+	}
 	limited, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	go func() {
-		t := time.NewTicker(min(time.Second, m.pause))
+		t := time.NewTicker(min(100*time.Millisecond, m.pause))
 		defer t.Stop()
 		for {
 			select {
@@ -472,6 +574,7 @@ func (m *Manager) importDriver(ctx context.Context, pkg string, run func(context
 	}
 	// The exit code proves nothing either way, so what counts is what came out.
 	h := &haul{names: map[string][]string{}}
+	root := filepath.Join(out, bmgFolder)
 	err = filepath.WalkDir(out, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() {
 			return err
@@ -483,7 +586,11 @@ func (m *Manager) importDriver(ctx context.Context, pkg string, run func(context
 		if err != nil {
 			return err
 		}
-		return m.take(h, file{filepath.Base(p), data})
+		rel := filepath.Base(p)
+		if r, err := filepath.Rel(root, p); err == nil && !strings.HasPrefix(r, "..") {
+			rel = filepath.ToSlash(r)
+		}
+		return m.take(h, file{rel, data})
 	})
 	if err != nil || len(h.images) > 0 {
 		return h, err

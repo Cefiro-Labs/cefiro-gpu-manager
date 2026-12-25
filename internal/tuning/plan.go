@@ -38,16 +38,27 @@ func PlanApply(h host.Host, g *model.GPU, profile *model.Profile, want model.Tun
 		p.Block("unsupported-"+m.code, m.title, m.reason, i18n.T("Deja este ajuste en su valor de fábrica.", "Leave this setting at its factory value."))
 	}
 
+	raw := read(h, g)
+	rawPower := raw.power
 	now := func() values { v := read(h, g); x.hide(g.BDF, &v); return v }
-	before := now()
+	before := raw
+	x.hide(g.BDF, &before)
 	after := resolve(h, g, st, before, want, true)
 	changes := diff(h, g, before, after)
+	pf := powerFile(h, before.hwmon)
+	writesPower := pf != "" && slices.ContainsFunc(changes, func(c change) bool {
+		return slices.ContainsFunc(c.writes, func(w write) bool { return w.path == pf })
+	})
 	for i, c := range changes {
 		s := c.step()
 		if i == 0 {
 			// From here on what is read is what these steps write.
 			run := s.Run
-			s.Run = func(e *plan.Exec) error { x.pause(g.BDF); return run(e) }
+			s.Run = func(e *plan.Exec) error {
+				x.pause(g.BDF)
+				rawPower = read(h, g).power
+				return run(e)
+			}
 		}
 		p.Add(s)
 	}
@@ -75,7 +86,11 @@ func PlanApply(h host.Host, g *model.GPU, profile *model.Profile, want model.Tun
 	p.Fingerprint = func() string { return fmt.Sprintf("%s %+v", pci.Driver(h, g.BDF), now()) }
 	p.OnFailure = func(e *plan.Exec) {
 		e.Log("going back to the previous values")
-		for _, c := range diff(h, g, read(h, g), before) {
+		back := before
+		if !writesPower {
+			back.power = rawPower
+		}
+		for _, c := range diff(h, g, read(h, g), back) {
 			if err := c.apply(e); err != nil {
 				e.Warn("%s: %v", c.title.EN, err)
 			}
@@ -211,19 +226,21 @@ func resolve(h host.Host, g *model.GPU, st *model.TuningState, now values, want 
 			to.profile = "base"
 		}
 	}
-	mode := want.FanMode
-	if mode == "" && defaults {
-		mode = auto
-	}
-	for i := range to.fans {
-		if mode == "" {
-			break
+	if st.Fan.Supported {
+		mode := want.FanMode
+		if mode == "" && defaults {
+			mode = auto
 		}
-		if to.fans[i].mode = mode; mode == manual {
-			to.fans[i].curve = want.FanCurve
-		}
-		if mode != auto && to.guard != "" {
-			to.guard = "1"
+		for i := range to.fans {
+			if mode == "" {
+				break
+			}
+			if to.fans[i].mode = mode; mode == manual {
+				to.fans[i].curve = want.FanCurve
+			}
+			if mode != auto && to.guard != "" {
+				to.guard = "1"
+			}
 		}
 	}
 	return to

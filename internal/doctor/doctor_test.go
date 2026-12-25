@@ -109,6 +109,9 @@ func hex(n int64) string {
 
 // from reads the machine as the server does.
 func from(h *sim.Host) *setup {
+	if h.Exists("/sys/module/xe") {
+		h.Dir("/sys/module/xe/parameters")
+	}
 	line, _ := host.ReadString(h, "/proc/cmdline")
 	st := &model.State{Version: "1.0.0", GPUs: pci.Discover(h), Host: model.HostInfo{Hostname: "homelab", Kernel: h.Release(),
 		Platform: h.Opt.Platform, OSName: "Proxmox VE", CPUVendor: "amd", Container: true, IOMMU: true, Lockdown: "none", Cmdline: line}}

@@ -486,7 +486,7 @@ func (w *Watcher) missing() []Item {
 		case w.mem.LVFS.Status == unreachable:
 			i.Status, i.Say = "waiting", i18n.T("Parece que ahora no hay conexión con internet", "There seems to be no connection to the internet now")
 		case free < i.Bytes+spareDisk:
-			i.Status, i.Say = "waiting", i18n.F("Para bajarlo por su cuenta, Cefiro quiere que queden %[1]d GB libres en el disco, y hay %[2]d", "To download it by itself, Cefiro wants %[1]d GB to be left on the disk, and there are %[2]d", (i.Bytes+spareDisk)>>30, free>>30)
+			i.Status, i.Say = "waiting", i18n.F("Para bajarlo por su cuenta, Cefiro quiere que queden %[1]d GB libres en el disco, y hay %[2]d", "To download it by itself, Cefiro wants %[1]d GB to be left on the disk, and there are %[2]d", (i.Bytes+spareDisk+(1<<30)-1)>>30, free>>30)
 		case i.Kind != DriverFetch && i.Bytes > heavy && memory >= 0 && memory < spareMemory:
 			i.Status, i.Say = "waiting", i18n.F("Desempaquetarlo necesita memoria, y ahora solo quedan %d MB", "Unpacking it takes memory, and there are only %d MB left now", memory>>20)
 		default:

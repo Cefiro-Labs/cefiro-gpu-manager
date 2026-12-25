@@ -173,6 +173,11 @@ func (m *Manager) backup(e *plan.Exec, g *model.GPU, regions []region, file stri
 				"fwupd está usando la tarjeta %[1]s y puede estar actualizándola, así que la copia podría salir a medias y no se guarda. Espera a que termine y hazla entonces. "+stopIt.ES,
 				"fwupd is using the card at %[1]s and may be updating it, so the copy could be a mixture and is not kept. Wait for it to finish and make it then. "+stopIt.EN, g.BDF)
 		}
+		if fwupdInhibiting(e.Host) {
+			return &i18n.Error{Text: i18n.T(
+				"fwupd tiene una actualización en marcha y puede estar escribiendo la tarjeta, así que la copia podría salir a medias y no se guarda. Espera a que termine y hazla entonces. "+stopIt.ES,
+				"fwupd has an update in progress and may be writing the card, so the copy could be a mixture and is not kept. Wait for it to finish and make it then. "+stopIt.EN)}
+		}
 		return nil
 	}
 	if m.Flashing(g.BDF) {

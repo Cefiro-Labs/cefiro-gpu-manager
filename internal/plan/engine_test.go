@@ -1,9 +1,14 @@
 package plan
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -185,5 +190,75 @@ func TestAfterDoFollowsItsStep(t *testing.T) {
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: %v", name, got)
 		}
+	}
+}
+
+func TestStopRefusesNewJobs(t *testing.T) {
+	g := testEngine(t)
+	started, release := make(chan struct{}), make(chan struct{})
+	first := g.Submit(&Plan{Steps: []Step{{Run: func(*Exec) error { close(started); <-release; return nil }}}})
+	j, err := g.Apply(first.ID, Approval{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-started
+	g.Stop()
+	second := g.Submit(&Plan{Steps: []Step{{Run: ok}}})
+	if _, err := g.Apply(second.ID, Approval{}); !errors.Is(err, ErrStopping) {
+		t.Fatalf("after Stop(): got %v, want ErrStopping", err)
+	}
+	close(release)
+	if got := wait(t, g, j.ID); got.Status != Done {
+		t.Fatalf("in-flight job did not finish: %+v", got)
+	}
+	if _, err := g.Apply(second.ID, Approval{}); !errors.Is(err, ErrStopping) {
+		t.Fatalf("after Stop() and idle: got %v, want ErrStopping", err)
+	}
+}
+
+func TestAuditCompaction(t *testing.T) {
+	dir := t.TempDir()
+	auditPath := filepath.Join(dir, "audit.jsonl")
+	pad := strings.Repeat("x", 35*1024)
+	var buf bytes.Buffer
+	for i := range 140 {
+		raw, err := json.Marshal(&Job{ID: string(rune('a'+(i%26))) + pad[:8], Kind: pad, Status: Done})
+		if err != nil {
+			t.Fatal(err)
+		}
+		buf.Write(raw)
+		buf.WriteByte('\n')
+	}
+	if buf.Len() <= auditMaxBytes {
+		t.Fatalf("fixture too small: %d", buf.Len())
+	}
+	if err := os.WriteFile(auditPath, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	g := NewEngine(host.NewReal("/nonexistent"), auditPath, nil)
+	p := g.Submit(&Plan{Steps: []Step{{Run: ok}}})
+	j, err := g.Apply(p.ID, Approval{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait(t, g, j.ID)
+
+	b, err := os.ReadFile(auditPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := bytes.Split(bytes.TrimSpace(b), []byte("\n"))
+	if len(lines) != auditKeep {
+		t.Fatalf("compacted lines = %d, want %d", len(lines), auditKeep)
+	}
+	var last Job
+	if err := json.Unmarshal(lines[len(lines)-1], &last); err != nil || last.ID != j.ID {
+		t.Fatalf("last entry = %+v (%v), want %s", last, err, j.ID)
+	}
+	if info, err := os.Stat(auditPath); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v (%v), want 0600", info.Mode().Perm(), err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Errorf("leftover files in dir: %v (%v)", entries, err)
 	}
 }

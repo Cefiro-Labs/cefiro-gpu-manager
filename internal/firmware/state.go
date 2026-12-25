@@ -112,7 +112,7 @@ func (m *Manager) read(ctx context.Context, g *model.GPU, refresh bool) *reading
 			r.parts[c] = v
 		}
 		if len(r.parts) > 0 {
-			out, err := host.Output(ctx, m.h, host.Cmd{Name: "igsc", Args: []string{"arbsvn", "get-min-allowed-svn", "--device", g.MEI}, Timeout: 2 * time.Minute})
+			out, err := host.Output(ctx, m.h, host.Cmd{Name: "igsc", Args: []string{"arbsvn", "get-min-allowed-svn", "--device", g.MEI}, Safe: true, Timeout: 2 * time.Minute})
 			if n := num(reMinArb, out); err == nil && n != notAvailable {
 				r.minArb = n
 			}

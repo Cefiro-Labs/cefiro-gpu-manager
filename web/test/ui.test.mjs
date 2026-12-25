@@ -246,19 +246,19 @@ ui('tuning: a goal fills in the values, and moving one leaves the goal', 'tuning
   assert.equal(await box(p, 'Consumo máximo').inputValue(), '45')
   await seen(p.locator('.changes').getByText('70 W'))
   await box(p, 'Consumo máximo').fill('50')
-  assert.equal(await goal(p, 'Elegir yo').isChecked(), true)
+  assert.equal(await goal(p, 'A medida').isChecked(), true)
   await goal(p, 'Gastar menos').check()
   assert.deepEqual(await asked(p, f, review(p)), { kind: 'tuning.apply', gpu: b50, tuning: { powerCap: 45, powerProfile: 'power_saving' } })
   await p.getByRole('button', { name: 'Cancelar' }).click()
   await goal(p, 'Todo el rendimiento').check()
   assert.equal(await p.locator('.changes').count(), 0)
-  await goal(p, 'Elegir yo').check()
-  assert.equal(await goal(p, 'Elegir yo').isChecked(), true)
+  await goal(p, 'A medida').check()
+  assert.equal(await goal(p, 'A medida').isChecked(), true)
   assert.equal(await box(p, 'Consumo máximo').inputValue(), '70')
 })
 
 ui('tuning: Cefiro holds a temperature, and says what it is doing', 'tuning', async (p, f) => {
-  await p.getByLabel('Que Cefiro no deje que la GPU pase').check()
+  await p.getByLabel('Limitar temperatura con Cefiro').check()
   assert.equal(await goal(p, 'Mantenerla en unos 70').isChecked(), true)
   await box(p, 'No pasar de').fill('')
   await box(p, 'No pasar de').fill('65')
@@ -275,7 +275,7 @@ ui('tuning: Cefiro holds a temperature, and says what it is doing', 'tuning', as
   }
   f.send('sample', { ...sample(70, 74), t: Date.now() + 1 })
   await seen(p.getByText('todavía no ha bajado'))
-  await p.getByLabel('Que Cefiro no deje que la GPU pase').uncheck()
+  await p.getByLabel('Limitar temperatura con Cefiro').uncheck()
   assert.deepEqual((await asked(p, f, review(p))).tuning, {})
 })
 
@@ -299,7 +299,7 @@ ui('tuning: tells what is missing, and notices when it no longer is', 'tuning', 
 
 ui('tuning: offers the boot service when the values would be forgotten', 'tuning', async (p, f) => {
   const install = p.getByRole('button', { name: 'Instalar el servicio de arranque' })
-  await p.getByLabel('Que Cefiro no deje que la GPU pase').check()
+  await p.getByLabel('Limitar temperatura con Cefiro').check()
   await seen(p.getByText('mientras esté en marcha'))
   assert.equal(await install.count(), 0, 'the temperature does not need it')
   await goal(p, 'Gastar menos').check()
@@ -322,7 +322,7 @@ ui('tuning: what was saved and is not in force can be applied again', 'tuning', 
   await seen(p.getByText('pediste 60 y está en 70'))
   assert.deepEqual((await asked(p, f, p.getByRole('button', { name: 'Volver a aplicar lo guardado' }))).tuning, { powerCap: 60 })
   await p.getByRole('button', { name: 'Cancelar' }).click()
-  await seen(p.getByText('Para que dure'))
+  await seen(p.getByText('Falta el servicio de arranque'))
   await box(p, 'Consumo máximo').fill('50')
   await seen(p.getByText('Al aplicar esto se olvida lo que guardaste'))
   await box(p, 'Consumo máximo').fill('60')
@@ -353,7 +353,7 @@ ui('tuning: a value that another program left is not changed by passing through'
   await box(p, 'Máxima').focus()
   assert.equal(await p.locator('.changes').count(), 0)
   assert.equal(await p.getByText('Para que dure').count(), 0, 'nobody saved it')
-  await p.getByLabel('Que Cefiro no deje que la GPU pase').check()
+  await p.getByLabel('Limitar temperatura con Cefiro').check()
   assert.deepEqual((await asked(p, f, review(p))).tuning, { holdTemp: 70, clockMax: 2325, powerCap: 35 })
 }, { setup: (f) => (f.answers[`GET gpus/${b50}/tuning`] = (t) => ((t.clockMax.value = 2325), (t.powerCap.value = 30), t)) })
 
@@ -392,7 +392,7 @@ ui('tuning: a number box takes only numbers that make sense', 'tuning', async (p
 })
 
 ui('tuning: what was moved and hidden again is not a change', 'tuning', async (p, f) => {
-  const hold = p.getByLabel('Que Cefiro no deje que la GPU pase')
+  const hold = p.getByLabel('Limitar temperatura con Cefiro')
   await hold.check()
   await box(p, 'No pasar de').fill('60')
   await hold.uncheck()
@@ -433,7 +433,7 @@ const cold = [{ code: 'coldboot', level: 'warn', title: x('Apaga y corta la corr
 const flash = { kind: 'firmware.flash', gpu: b50, steps: [{ title: x('Escribir'), status: 'running', progress: 0.5 }] }
 
 ui('a job that ends while the connection is down shows its ending', 'firmware', async (p, f) => {
-  await seen(p.getByRole('heading', { name: 'Conseguir firmware' }))
+  await seen(p.getByRole('heading', { name: /Biblioteca/ }))
   f.send('job', job({ ...flash, noCancel: true, log: [{ time: '', step: 0, kind: 'cmd', text: 'igsc' }] }))
   await p.locator('.running').click()
   await seen(p.getByText('No apagues ni reinicies el host'))
@@ -657,7 +657,7 @@ ui('warns on every page when a card is too hot', 'settings', async (p, f) => {
 })
 
 const firmware = (edit) => ({ setup: (f) => (f.answers[`GET gpus/${b50}/firmware`] = (w) => (edit(w), w)) })
-const lock = (p) => p.getByRole('button', { name: /loqueada: / })
+const lock = (p) => p.locator('button.btn').filter({ hasText: /^\s*(Desbloquear|Bloquear)\s*$/ })
 /** What the question mark of a name says. */
 const told = async (p, name) => (await p.getByRole('button', { name: `Ayuda: ${name}`, exact: true }).click(), p.locator(':popover-open'))
 const cardHelp = (p) => told(p, 'Configuración de la tarjeta')
@@ -787,7 +787,7 @@ ui('firmware: what tells two configurations apart is in their names', 'firmware'
   await custom(p)
   await seen(p.getByRole('radio', { name: 'Dejar la 203.41, 2 particiones' }))
   await seen(p.getByRole('radio', { name: 'Elegir 203.37, Golden, 24 particiones' }))
-  await p.getByRole('heading', { name: /Biblioteca/ }).click()
+  await p.locator('details.lib summary').click()
   await seen(p.getByRole('button', { name: 'Borrar FWDATA 203.37, Golden, 24 particiones' }))
 }, firmware(publicOne))
 
@@ -875,6 +875,7 @@ const token = (p) => p.evaluate(() => localStorage.getItem('token'))
 ui('the token of the login goes with every change', 'overview', async (p, f) => {
   // A session cookie without its token cannot act: log in again.
   f.answers['POST login'] = (_, q) => (q.password === 'buena' ? { token: 'T1' } : new Reply(401, { error: x('La contraseña no es correcta.') }))
+  await p.getByText('¿Dónde está la primera contraseña?').click()
   await seen(p.getByText('journalctl -u cefiro-gpu-manager')) // it does not always run in a container
   await p.getByLabel('Contraseña').fill('mala')
   await p.getByRole('button', { name: 'Entrar' }).click()
@@ -1207,7 +1208,7 @@ ui('firmware: a profile says what it does to every part, and each can be changed
 
 ui('firmware: a profile that would change the configuration says that it is locked', 'firmware', async (p, f) => {
   const newest = p.locator('.choices .choice').filter({ has: p.locator('input[value=newest]') })
-  await seen(newest.getByText('Tu configuración está bloqueada: se queda la tuya, con 24 particiones'))
+  await seen(newest.getByText('Bloqueada: se queda la tuya (24 particiones)'))
   await newest.locator('input').check()
   await seen(p.getByText('Bloqueada: se queda como está'))
   await p.getByRole('button', { name: 'Desbloquear la configuración' }).click()
@@ -1457,7 +1458,7 @@ ui('partitions: an empty box is not a zero', 'partitions', async (p) => {
 })
 
 ui('partitions: says what has to be off for each change, and what fails with too much memory', 'partitions', async (p) => {
-  await seen(p.getByText('Para cambiar la memoria o el uso de una partición, apaga la máquina que la tiene. Para cambiar cuántas hay, apágalas todas. En marcha ahora: win11-desktop, jellyfin y ollama.'))
+  await seen(p.getByText('En marcha: win11-desktop, jellyfin y ollama. Apágalas para cambiar memoria, uso o cantidad.'))
   await p.getByLabel('Añadir una').click() // with four, each window is 8 GiB
   await p.getByLabel('Memoria de la partición 1').fill('9000')
   await seen(p.getByText('fallan algunos programas de Linux (vídeo por hardware, OpenVINO, Mesa). Con Windows no hay datos.'))
@@ -1465,7 +1466,7 @@ ui('partitions: says what has to be off for each change, and what fails with too
 
 ui('overview: a card with the xe driver and no partitions says why', 'overview', async (p) => {
   await seen(panel(p).getByText('Hace falta Linux 6.17 o posterior'))
-  assert.equal(await panel(p).getByText('Mientras no use el driver xe').count(), 0)
+  assert.equal(await panel(p).getByText('Sin driver xe').count(), 0)
 }, { setup: (f) => {
   const g = f.state.gpus[0]
   Object.assign(g, { totalVfs: 0, numVfs: 0, vfs: [] })
@@ -1481,7 +1482,7 @@ ui('firmware: unlocking the configuration does not choose another one', 'firmwar
   await choose('newest')
   await custom(p, true)
   await seen(p.getByText('3 de 4 piezas elegidas'))
-  await p.getByRole('button', { name: 'Desbloquear', exact: true }).click()
+  await p.locator('.parts').getByRole('button', { name: 'Desbloquear', exact: true }).click()
   await seen(p.getByText('Ya se puede elegir otra en «A medida»'))
   assert.equal(await mine.isChecked(), true)
   await seen(p.getByText('3 de 4 piezas elegidas'))
@@ -1508,9 +1509,9 @@ ui('firmware: unlocking the configuration does not choose another one', 'firmwar
 ui('firmware: without profiles the way to the downloads is in sight, and nobody says that nothing is missing', 'firmware', async (p) => {
   await seen(p.getByText('En la biblioteca no hay ninguna imagen para esta tarjeta'))
   assert.equal(await p.locator('.parts').getByRole('link', { name: 'Ir a Descargas' }).count(), 4)
-  assert.deepEqual(await p.locator('main .btn.primary').allInnerTexts(), ['Ver las descargas'])
+  assert.deepEqual(await p.locator('main .btn.primary').allInnerTexts(), ['Descargas'])
   assert.equal(await p.getByText('Ya la tienes').count(), 0)
-  await p.getByRole('link', { name: 'Ver las descargas' }).click()
+  await p.locator('main').getByRole('link', { name: 'Descargas', exact: true }).click()
   await seen(p.getByRole('heading', { name: 'Descargas', level: 1 }))
   await p.getByText('Todos los paquetes de firmware').click()
   await seen(p.locator('main details').getByRole('button', { name: 'Descargar' }))
@@ -1521,9 +1522,9 @@ ui('firmware: without profiles the way to the downloads is in sight, and nobody 
 } })
 ui('firmware: with everything the profiles ask for, the downloads are out of the way', 'firmware', async (p) => {
   await seen(p.getByRole('button', { name: 'Revisar los cambios' }))
-  await seen(p.locator('main a.btn:not(.primary)').getByText('Ver las descargas'))
+  await seen(p.locator('main a.btn:not(.primary)').getByText('Descargas'))
   for (const no of ['Descargar lo que falta', 'En la biblioteca no hay ninguna imagen']) assert.equal(await p.getByText(no).count(), 0, no)
-  await p.getByRole('link', { name: 'Ver las descargas' }).click()
+  await p.locator('main').getByRole('link', { name: 'Descargas', exact: true }).click()
   await seen(p.getByText('Todos los paquetes de firmware'))
   assert.equal(await p.locator('main details').first().evaluate((e) => e.open), false)
 })
@@ -1533,7 +1534,7 @@ ui('firmware: an image newer than Cefiro says so, and what that means', 'firmwar
   await seen(part.getByText('Posterior a Cefiro', { exact: true }))
   await seen((await told(p, 'Firmware principal')).getByText('no las recomienda hasta que lleven al menos tres meses publicadas'))
   await p.keyboard.press('Escape')
-  await p.getByRole('heading', { name: /Biblioteca/ }).click()
+  await p.locator('details.lib summary').click()
   assert.equal(await p.locator('tr').getByText('Posterior a Cefiro', { exact: true }).count(), 1)
   await seen((await told(p, 'FW code 21.1182')).getByText('LVFS o Intel'))
 }, { setup: (f) => {
@@ -1643,7 +1644,7 @@ logs(
     assert.equal(await allWell(p).count(), 0)
     // Without its date, the current start does not get one of 1970.
     const start = p.locator('.filters select').first()
-    assert.equal(await start.locator('option').first().innerText(), 'Desde que arrancó')
+    assert.equal(await start.locator('option').first().innerText(), 'Arranque actual')
     // An earlier start is asked for again until it can be read, and not after that.
     await start.selectOption('-1')
     await seen(p.getByText('No se ha podido leer lo que dice el kernel.'))
@@ -1973,7 +1974,7 @@ const turned = (s, c, saved = c) => {
 ui('partitions: the priorities chosen are still there after applying them', 'partitions', async (p, f) => {
   await until(() => count(p), '3')
   await p.locator('summary').getByText('Ajuste fino de los turnos').click()
-  await p.getByLabel('Cuánto dura un turno normal').selectOption('16')
+  await p.getByLabel('Turno normal').selectOption('16')
   const want = ['Máxima', 'Máxima', 'Mínima', 'Mínima']
   for (const [i, name] of want.entries()) await p.getByLabel(i < 3 ? `Prioridad de la partición ${i + 1}` : 'Prioridad del host').selectOption({ label: name })
   let c
@@ -1982,13 +1983,13 @@ ui('partitions: the priorities chosen are still there after applying them', 'par
   await p.keyboard.press('Escape')
   await seen(p.getByText('Ya está así'))
   assert.deepEqual(await chosen(p), want)
-  assert.equal(await p.getByLabel('Cuánto dura un turno normal').inputValue(), '16')
+  assert.equal(await p.getByLabel('Turno normal').inputValue(), '16')
   // Also after coming back to the page.
   await p.reload()
   await until(() => chosen(p), want)
   // A longer normal turn takes all of them along.
   await p.locator('summary').getByText('Ajuste fino de los turnos').click()
-  await p.getByLabel('Cuánto dura un turno normal').selectOption('32')
+  await p.getByLabel('Turno normal').selectOption('32')
   await until(() => chosen(p), want)
 }, { setup: savedSplit() })
 for (const [name, turns, want] of [
@@ -2250,7 +2251,7 @@ ui('downloads: every missing thing says how it is and what can be done', 'downlo
     assert.equal(await row.getByRole('button', { name: /^(Descargar|Parar)/ }).count(), button ? 1 : 0, name)
     if (button) await seen(row.getByRole('button', { name: new RegExp('^' + button) }))
   }
-  assert.equal(await p.getByText('Tienes todo lo que les sirve').count(), 0)
+  assert.equal(await p.getByText('Todo descargado').count(), 0)
 }, {
   setup: (f) => {
     with_(() => ({ missing: [missing({ id: '1', name: 'A1' }), missing({ id: '2', name: 'A2', status: 'waiting', say: x('Desempaquetarlo necesita memoria') }), missing({ id: '3', name: 'A3', status: 'failed', say: x('Se cortó.'), again: true }),
@@ -2288,7 +2289,7 @@ const linked = (link) => with_((d) => ({ drivers: d.drivers.map((x, i) => (i ? x
 ui('downloads: a VM gets the driver of its partition through a link, and one with the whole card gets a warning', 'downloads', async (p, f) => {
   await seen(p.getByText('El instalador de Intel puede cambiar el firmware desde win11-games'))
   const row = li(p, 'Para win11-desktop')
-  await row.getByRole('button', { name: 'Crear un enlace para la VM' }).click()
+  await row.getByRole('button', { name: 'Enlace para la VM' }).click()
   await until(() => f.seen.some((q) => q.method === 'POST' && q.path === 'downloads/drivers/windows-8314/link'), true)
   linked({ code: 'abcdefghij', until: '2026-12-25T10:00:00Z' })(f)
   f.send('downloads', {})

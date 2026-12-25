@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -107,8 +108,13 @@ func (m *Manager) Found(p Package) (bool, error) {
 		mark := "-" + (p.SHA256 + p.Signed)[:6]
 		p.ID, p.Name, p.Tag = p.ID+mark, p.Name+mark, p.Tag+mark
 	}
-	m.found.Packages = append(m.found.Packages, &p)
-	return true, m.saveFindings()
+	prev := m.found.Packages
+	m.found.Packages = append(slices.Clone(prev), &p)
+	if err := m.saveFindings(); err != nil {
+		m.found.Packages = prev
+		return false, err
+	}
+	return true, nil
 }
 
 // sources are all the packages, the fixed ones first.
@@ -166,10 +172,11 @@ var plausible = []int{0, 2, 4, 7, 12, 24}
 // files that are not understood.
 func (m *Manager) learn(s *source, h *haul) error {
 	kind := func(name string) string {
+		low := strings.ToLower(name)
 		switch {
-		case strings.Contains(name, "_golden"):
+		case strings.Contains(low, "golden-fwdata/") || strings.Contains(low, "_golden"):
 			return "golden"
-		case strings.Contains(name, "_recovery"):
+		case strings.Contains(low, "_recovery"):
 			return "recovery"
 		}
 		return "main"
@@ -177,13 +184,24 @@ func (m *Manager) learn(s *source, h *haul) error {
 	odd := slices.Clone(h.odd)
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	prevImages := slices.Clone(m.found.Images)
+	prevPackages := slices.Clone(m.found.Packages)
+	prevItems := maps.Clone(m.items)
+	ok := false
+	defer func() {
+		if !ok {
+			m.found.Images = prevImages
+			m.found.Packages = prevPackages
+			m.items = prevItems
+		}
+	}()
 	for sha, names := range h.names {
 		it := m.items[sha]
 		if it == nil || slices.ContainsFunc(catalogue(), func(e *entry) bool { return e.SHA256 == sha }) {
 			continue
 		}
 		if i := it.info; i.Component == model.FWData && !slices.Contains(plausible, i.VFs) {
-			odd = append(odd, names[0])
+			odd = append(odd, cleanName(names[0]))
 			continue
 		}
 		var from []string
@@ -213,13 +231,19 @@ func (m *Manager) learn(s *source, h *haul) error {
 		m.found.Images[i] = &e
 		m.items[sha] = describe(it.info, kept{it.img.File, it.img.AddedAt}, &e)
 	}
-	for _, p := range m.found.Packages {
+	for i, p := range m.found.Packages {
 		if p.ID == s.ID {
+			cp := *p
 			slices.Sort(odd)
-			p.Taken, p.Date, p.Odd = true, s.Date, slices.Compact(odd)
+			cp.Taken, cp.Date, cp.Odd = true, s.Date, slices.Compact(odd)
+			m.found.Packages[i] = &cp
 		}
 	}
-	return m.saveFindings()
+	if err := m.saveFindings(); err != nil {
+		return err
+	}
+	ok = true
+	return nil
 }
 
 // entryOf writes down an image of the library as the catalogue would.
@@ -344,14 +368,19 @@ func (m *Manager) unwanted(sha string) bool {
 // want notes down, with the lock held, whether an image is to be downloaded by itself if
 // it is missing.
 func (m *Manager) want(sha string, yes bool) error {
-	i := slices.Index(m.found.Unwanted, sha)
+	prev := m.found.Unwanted
+	i := slices.Index(prev, sha)
 	switch {
 	case yes && i >= 0:
-		m.found.Unwanted = slices.Delete(m.found.Unwanted, i, i+1)
+		m.found.Unwanted = slices.Delete(slices.Clone(prev), i, i+1)
 	case !yes && i < 0:
-		m.found.Unwanted = append(m.found.Unwanted, sha)
+		m.found.Unwanted = append(slices.Clone(prev), sha)
 	default:
 		return nil
 	}
-	return m.saveFindings()
+	if err := m.saveFindings(); err != nil {
+		m.found.Unwanted = prev
+		return err
+	}
+	return nil
 }

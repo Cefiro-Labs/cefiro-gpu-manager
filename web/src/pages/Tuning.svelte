@@ -7,6 +7,7 @@
   import type { Control, FanPoint, Goal, Range, TuningConfig, TuningState } from '../lib/types'
   import FanCurve from '../ui/FanCurve.svelte'
   import Help from '../ui/Help.svelte'
+  import Icon from '../ui/Icon.svelte'
   import Needs from '../ui/Needs.svelte'
   import Notice from '../ui/Notice.svelte'
   import Page from '../ui/Page.svelte'
@@ -19,8 +20,9 @@
   const goals = $derived(s?.guide?.goals ?? [])
   /** What a goal does and costs, in a few words. The figures behind it go in its help. */
   function brief(g: Goal) {
-    if (g.id === 'temp') return t(`Cefiro baja el consumo, y con él la velocidad, solo cuando se calienta${s?.powerCap.min ? `: hasta ${s.powerCap.min} W si hace falta` : ''}`, `Cefiro lowers the power, and the speed with it, only when it gets hot${s?.powerCap.min ? `: down to ${s.powerCap.min} W if needed` : ''}`)
-    if (g.config.powerCap) return t(`Límite de ${g.config.powerCap} W, que puede costar velocidad`, `A limit of ${g.config.powerCap} W, which may cost speed`)
+    if (g.id === 'temp') return t(`Baja consumo si se calienta${s?.powerCap.min ? ` (mín. ${s.powerCap.min} W)` : ''}`, `Lowers power when hot${s?.powerCap.min ? ` (min. ${s.powerCap.min} W)` : ''}`)
+    if (g.config.powerCap) return t(`Límite de ${g.config.powerCap} W`, `Limit of ${g.config.powerCap} W`)
+    if (g.id === 'full' && g.title.en === 'Full performance') return t('Valores de fábrica', 'Factory values')
     return ''
   }
   const needs = (c: Control) => s?.guide?.needs[c] ?? []
@@ -88,7 +90,7 @@
     tempLimit: c.tempLimit ?? s.tempLimit.default,
     profile: c.powerProfile ?? (s.powerProfile.supported ? 'base' : ''),
     fanMode: c.fanMode ?? 'auto',
-    curve: c.fanCurve ?? v.curve,
+    curve: c.fanCurve ? structuredClone($state.snapshot(c.fanCurve) as FanPoint[]) : v.curve,
   })
   function choose(c: TuningConfig) {
     if (!s) return
@@ -125,7 +127,7 @@
     if (s.powerProfile.supported) add(t('Perfil de energía', 'Power profile'), profiles[a.profile] ?? a.profile, profiles[v.profile] ?? v.profile)
     return out
   })
-  const crossed = $derived(!!s?.clockMin.supported && v.clockMin > v.clockMax)
+  const crossed = $derived(!!s?.clockMin.supported && !!s?.clockMax.supported && v.clockMin > v.clockMax)
   const propose = (tuning: TuningConfig) => bdf && app.propose({ kind: 'tuning.apply', gpu: bdf, tuning })
 
   const sample = $derived(app.sample)
@@ -160,8 +162,7 @@
   {const all = $derived(needs(c).map((n) => n.status))}
   {#if all.includes('missing')}<Pill tone="warn">{t('Falta algo', 'Something is missing')}</Pill>
   {:else if all.includes('warn')}<Pill tone="warn">{t('Con un aviso', 'With a warning')}</Pill>
-  {:else if all.includes('unknown')}<Pill>{t('Por comprobar', 'To be checked')}</Pill>
-  {:else if all.length}<Pill>{t('Listo', 'Ready')}</Pill>{/if}
+  {:else if all.includes('unknown')}<Pill>{t('Por comprobar', 'To be checked')}</Pill>{/if}
 {/snippet}
 
 {#snippet head(name: string, c: Control, now: Snippet, help: string)}
@@ -175,8 +176,13 @@
 <Page
   icon="tuning"
   title={t('Rendimiento', 'Performance')}
-  help={t('Elige qué quieres de la tarjeta o ajústala a mano. Si a algo le falta un requisito, aquí pone cuál es y cómo conseguirlo.', 'Choose what you want from the card, or adjust it by hand. If something lacks a requirement, it says here which one and how to get it.')}
+  help={t('Elige un perfil o ajusta temperatura, consumo, ventilador y frecuencia a mano. Si falta algún requisito, aquí pone cuál es y cómo conseguirlo.', 'Pick a preset or adjust temperature, power, fan and clock by hand. If a requirement is missing, it says here which one and how to get it.')}
 >
+  {#snippet actions()}
+    {#if s?.available}
+      <button class="btn quiet small" disabled={res.loading} onclick={() => res.reload()}><Icon name="refresh" /> {t('Comprobar otra vez', 'Check again')}</button>
+    {/if}
+  {/snippet}
   {#if res.error}<Notice level="danger" title={res.error} />{/if}
   {#if s && !s.available}
     <Notice level="warn" title={t('Ahora no se puede ajustar', 'It cannot be adjusted right now')}><p>{tx(s.reason)}</p></Notice>
@@ -192,51 +198,43 @@
       </Notice>
     {/if}
 
-    <section class="panel stack">
-      <div class="helped">
-        <h2><span class="step">1</span>{t('¿Qué quieres conseguir?', 'What do you want?')}</h2>
-        <Help about={t('¿Qué quieres conseguir?', 'What do you want?')} text={t('Si no sabes cuál, deja la que está puesta. Nada cambia hasta el paso 3, y siempre puedes volver a los valores de fábrica.', 'If you are not sure, leave the one in use. Nothing changes until step 3, and you can always go back to the factory values.')} />
-      </div>
-      <!-- A row for each: the choice, its name, and what it does. -->
-      <div class="goals rows" role="radiogroup" aria-label={t('Objetivo', 'Goal')}>
-        {#each goals as g (g.id)}
-          <div class={['goal', goal === g.id && 'on']}>
-            <div class="helped">
-              <label>
-                <input type="radio" name="goal" value={g.id} checked={goal === g.id} onchange={() => choose(g.config)} aria-describedby="goal-{g.id}" />
-                <span class="row"><strong>{tx(g.title)}</strong>{#if inForce === g.id}<Pill tone="accent">{t('Ahora', 'Now')}</Pill>{/if}</span>
-              </label>
-              {#if brief(g)}<Help about={tx(g.title)} text={tx(g.text)} />{/if}
-            </div>
-            <span class="muted" id="goal-{g.id}">{brief(g) || tx(g.text)}</span>
+    <div class="choices goals" role="radiogroup" aria-label={t('Objetivo', 'Goal')}>
+      {#each goals as g (g.id)}
+        <div class={['panel goal', goal === g.id && 'on']}>
+          <div class="ghead">
+            <label>
+              <input type="radio" name="goal" value={g.id} checked={goal === g.id} onchange={() => choose(g.config)} aria-describedby="goal-{g.id}" />
+              <span class="row"><strong>{tx(g.title)}</strong>{#if inForce === g.id}<Pill tone="accent">{t('Ahora', 'Now')}</Pill>{/if}</span>
+            </label>
+            {#if brief(g)}<Help about={tx(g.title)} text={tx(g.text)} />{/if}
           </div>
-        {/each}
-        <div class={['goal', goal === 'own' && 'on']}>
+          <span class="small muted gbody" id="goal-{g.id}">{brief(g) || tx(g.text)}</span>
+        </div>
+      {/each}
+      <div class={['panel goal', goal === 'own' && 'on']}>
+        <div class="ghead">
           <label>
             <input type="radio" name="goal" value="own" checked={goal === 'own'} onchange={() => (own = true)} aria-describedby="goal-own" />
-            <span class="row"><strong>{t('Elegir yo los valores', 'Choose the values myself')}</strong>{#if inForce === 'own'}<Pill tone="accent">{t('Ahora', 'Now')}</Pill>{/if}</span>
+            <span class="row"><strong>{t('A medida', 'Custom')}</strong>{#if inForce === 'own'}<Pill tone="accent">{t('Ahora', 'Now')}</Pill>{/if}</span>
           </label>
-          <span class="muted" id="goal-own">{t('Mueve lo que quieras en el paso 2', 'Move whatever you like in step 2')}</span>
         </div>
+        <span class="small muted gbody" id="goal-own">{t('Ajustes propios', 'Custom settings')}</span>
       </div>
-    </section>
+    </div>
 
     <section class="panel stack">
-      <div class="row between">
-        <h2><span class="step">2</span>{t('Ajustes', 'Settings')}</h2>
-        <button class="btn small" disabled={res.loading} onclick={() => res.reload()}>{t('Comprobar otra vez', 'Check again')}</button>
-      </div>
+      <h2>{t('Ajustes', 'Settings')}</h2>
 
       <div class="controls">
       <div class="control">
         {#snippet nowTemp()}
           {t('Ahora:', 'Now:')}
-          {#if gpuTemp}{t(`GPU a ${num(gpuTemp)} °C`, `GPU at ${num(gpuTemp)} °C`)}{#if temps.pkg?.stale}{' '}{t('(lectura antigua)', '(old reading)')}{/if}{#if temps.vram}, {t(`memoria a ${num(temps.vram.c)} °C`, `memory at ${num(temps.vram.c)} °C`)}{/if}{:else}{t('sin lectura', 'no reading')}{/if}
+          {#if gpuTemp !== undefined}{t(`GPU a ${num(gpuTemp)} °C`, `GPU at ${num(gpuTemp)} °C`)}{#if temps.pkg?.stale}{' '}{t('(lectura antigua)', '(old reading)')}{/if}{#if temps.vram}, {t(`memoria a ${num(temps.vram.c)} °C`, `memory at ${num(temps.vram.c)} °C`)}{/if}{:else}{t('sin lectura', 'no reading')}{/if}
         {/snippet}
         {@render head(t('Temperatura', 'Temperature'), 'hold', nowTemp, s.hold.supported ? tx(s.hold.reason) : '')}
         <div class="stack">
         {#if s.hold.supported}
-          <label class="row check"><input type="checkbox" bind:checked={v.holdOn} /> <strong>{t('Que Cefiro no deje que la GPU pase de una temperatura', 'Have Cefiro keep the GPU under a temperature')}</strong></label>
+          <label class="row check"><input type="checkbox" bind:checked={v.holdOn} /> <strong>{t('Limitar temperatura con Cefiro', 'Limit temperature with Cefiro')}</strong></label>
           {#if v.holdOn}<Slider label={t('No pasar de', 'Stay under')} unit="°C" range={s.hold} bind:value={v.holdAt} />{/if}
           {#if holding}<p class="small">{holding}</p>{/if}
         {:else}<Needs needs={needs('hold')} />{/if}
@@ -278,7 +276,6 @@
             <p class="small muted">{t('Arrastra los puntos, o usa las flechas del teclado', 'Drag the points, or use the arrow keys')}</p>
           {/if}
         {:else}
-          <p>{t('De momento decide la propia tarjeta', 'For now the card itself decides')}</p>
           <Needs needs={needs('fan')} />
         {/if}
         </div>
@@ -290,109 +287,117 @@
         <div class="stack">
         {#if s.clockMax.supported}
           <Slider label={t('Máxima', 'Maximum')} unit="MHz" range={s.clockMax} bind:value={v.clockMax} />
+        {:else}<Needs needs={needs('clock')} />{/if}
+        {#if s.clockMin.supported || s.powerProfile.supported || needs('profile').length}
           <details class="own">
             <summary><strong>{t('Ajustes finos', 'Fine tuning')}</strong></summary>
             <div class="stack">
-              <Slider label={t('Mínima', 'Minimum')} unit="MHz" range={s.clockMin} help={tx(s.clockMin.reason)} bind:value={v.clockMin} />
-              {#if v.clockMin < s.clockMin.default}<p class="small">{t(`Si notas cuelgues, vuelve a ${s.clockMin.default} MHz`, `If you see hangs, go back to ${s.clockMin.default} MHz`)}</p>{/if}
+              {#if s.clockMin.supported}
+                <Slider label={t('Mínima', 'Minimum')} unit="MHz" range={s.clockMin} help={tx(s.clockMin.reason)} bind:value={v.clockMin} />
+                {#if v.clockMin < s.clockMin.default}<p class="small">{t(`Si notas cuelgues, vuelve a ${s.clockMin.default} MHz`, `If you see hangs, go back to ${s.clockMin.default} MHz`)}</p>{/if}
+              {/if}
               {#if s.powerProfile.supported}
+                {const opts = $derived(s.powerProfile.options?.length ? s.powerProfile.options : ['base', 'power_saving'])}
                 <label class="stack tight">
                   <strong>{t('Perfil de energía', 'Power profile')}</strong>
                   <select class="field short" bind:value={v.profile} aria-describedby={v.profile === 'power_saving' ? 'saving' : undefined}>
-                    <option value="base">{profiles.base}</option>
-                    <option value="power_saving">{profiles.power_saving}</option>
+                    {#each opts as opt (opt)}<option value={opt}>{profiles[opt] ?? opt}</option>{/each}
+                    {#if v.profile && !opts.includes(v.profile)}<option value={v.profile}>{profiles[v.profile] ?? v.profile}</option>{/if}
                   </select>
                 </label>
                 {#if v.profile === 'power_saving'}<p class="small muted" id="saving">{t('Sube la frecuencia con más calma', 'It raises the clock more slowly')}</p>{/if}
-              {:else}
+              {:else if needs('profile').length}
                 <strong>{t('Perfil de energía', 'Power profile')}</strong>
                 <Needs needs={needs('profile')} />
               {/if}
             </div>
           </details>
-        {:else}<Needs needs={needs('clock')} />{/if}
+        {/if}
         {#if crossed}<Notice level="danger" title={t(`La mínima, ahora en ${v.clockMin} MHz, no puede superar a la máxima`, `The minimum, now at ${v.clockMin} MHz, cannot be above the maximum`)}><p>{t('Se cambia en «Ajustes finos».', 'It is changed under "Fine tuning".')}</p></Notice>{/if}
         </div>
       </div>
       </div>
-    </section>
 
-    <section class="panel stack">
-      <h2><span class="step">3</span>{t('Revisar y aplicar', 'Review and apply')}</h2>
-      {#if changes.length}
-        <ul class="changes num">{#each changes as c (c.what)}<li><span class="muted">{c.what}</span> <span><span class="from">{c.from}</span> <span aria-label={t('pasa a', 'becomes')}>→</span> <strong>{c.to}</strong></span></li>{/each}</ul>
-        {#if lost}<p>{t('Al aplicar esto se olvida lo que guardaste y ahora no está puesto.', 'Applying this forgets what you saved and is not in force now.')}</p>{/if}
-      {:else}<p class="muted">{t('Todavía no has cambiado nada', 'You have not changed anything yet')}</p>{/if}
-      {#if v.holdOn || forgotten}
-        <div class="lasts stack tight">
-          <h3>{t('Para que dure', 'To make it last')}</h3>
-          {#if v.holdOn}<p>{t('Cefiro solo vigila la temperatura mientras esté en marcha', 'Cefiro only watches the temperature while it is running')}</p>{/if}
+      {#if changes.length || v.holdOn || forgotten}
+        <div class="summary stack tight">
+          {#if changes.length}
+            <ul class="changes num">{#each changes as c (c.what)}<li><span class="muted">{c.what}</span> <span><span class="from">{c.from}</span> <span aria-label={t('pasa a', 'becomes')}>→</span> <strong>{c.to}</strong></span></li>{/each}</ul>
+            {#if lost}<p class="small">{t('Al aplicar esto se olvida lo que guardaste y ahora no está puesto.', 'Applying this forgets what you saved and is not in force now.')}</p>{/if}
+          {/if}
+          {#if v.holdOn}<p class="small muted">{t('Cefiro solo vigila la temperatura mientras esté en marcha', 'Cefiro only watches the temperature while it is running')}</p>{/if}
           {#if forgotten && service?.installed && service.enabled && service.failed}
-            <p>{t('El servicio de arranque, que repite los ajustes de la tarjeta, falló en el último arranque.', 'The boot service, which repeats the settings of the card, failed at the last boot.')} <a href="#/boot">{t('Ver en Arranque', 'See it on Boot')}</a></p>
+            <p class="small">{t('El servicio de arranque, que repite los ajustes de la tarjeta, falló en el último arranque.', 'The boot service, which repeats the settings of the card, failed at the last boot.')} <a href="#/boot">{t('Ver en Arranque', 'See it on Boot')}</a></p>
           {:else if forgotten && service?.installed && service.enabled}
-            <p>{t('El servicio de arranque repite los ajustes de la tarjeta al encender el equipo', 'The boot service repeats the settings of the card when the machine turns on')}</p>
+            <p class="small muted">{t('El servicio de arranque repite los ajustes de la tarjeta al encender el equipo', 'The boot service repeats the settings of the card when the machine turns on')}</p>
           {:else if forgotten}
-            <p>{t('La tarjeta olvida sus ajustes al reiniciar. Falta el servicio de arranque, que los repite solo.', 'The card forgets its settings on reboot. The boot service, which repeats them by itself, is missing.')}</p>
-            <div><button class="btn small" disabled={app.planning} onclick={() => app.propose({ kind: 'boot.service', install: true })}>{t('Instalar el servicio de arranque', 'Install the boot service')}</button></div>
+            <div class="row">
+              <span class="small muted">{t('La tarjeta olvida sus ajustes al reiniciar. Falta el servicio de arranque.', 'The card forgets its settings on reboot. The boot service is missing.')}</span>
+              <button class="btn small" disabled={app.planning} onclick={() => app.propose({ kind: 'boot.service', install: true })}>{t('Instalar el servicio de arranque', 'Install the boot service')}</button>
+            </div>
           {/if}
         </div>
       {/if}
+
       <div class="row foot">
         <button class="btn primary" disabled={app.planning || crossed || !changes.length} onclick={() => propose(wanted)}>{t('Revisar y aplicar', 'Review and apply')}</button>
-        {#if changes.length}<button class="btn" onclick={discard}>{t('Descartar cambios', 'Discard changes')}</button>{/if}
-        {#if inForce !== 'full' || s.desired}<button class="btn quiet" disabled={app.planning} onclick={() => propose({})}>{t('Volver a los valores de fábrica', 'Back to factory values')}</button>{/if}
+        {#if changes.length}<button class="btn" onclick={discard}>{t('Descartar cambios', 'Discard changes')}</button>
+        {:else}<span class="small muted">{t('Ya está así', 'It is already like this')}</span>{/if}
+        {#if inForce !== 'full' || s.desired}<button class="btn quiet reset" disabled={app.planning} onclick={() => propose({})}>{t('Volver a los valores de fábrica', 'Back to factory values')}</button>{/if}
       </div>
     </section>
   {/if}
 </Page>
 
 <style>
-  .step {
-    display: inline-grid;
-    place-items: center;
-    width: 24px;
-    height: 24px;
-    margin-right: 12px;
-    border-radius: 7px;
-    background: var(--accent-soft);
-    color: var(--accent);
-    font-size: 13px;
-    letter-spacing: 0;
+  .goals {
+    gap: 12px;
   }
   .goal {
     position: relative;
     display: grid;
-    grid-template-columns: 324px minmax(0, 1fr);
-    gap: 0 12px;
-    align-items: start;
-    transition: background-color 150ms var(--ease);
+    gap: 4px;
+    align-content: start;
+    padding: 14px 16px;
+    transition: border-color 150ms var(--ease);
   }
   .goal:hover {
-    background: var(--hover);
+    border-color: var(--line-strong);
   }
-  .goal.on {
-    background: var(--accent-soft);
+  .goal.on,
+  .goal.on:hover {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
-  .goal:last-child {
-    border-radius: 0 0 11px 11px;
+  .goal.on strong {
+    color: var(--accent);
+  }
+  .ghead {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px;
   }
   .goal label {
     display: grid;
     grid-template-columns: 16px minmax(0, 1fr);
-    gap: 12px;
+    gap: 10px;
     align-items: start;
     cursor: pointer;
   }
-  /* The whole row chooses, except for its help. */
+  /* The whole card chooses, except for its help. */
   .goal label::after {
     content: '';
     position: absolute;
     inset: 0;
+    border-radius: inherit;
   }
   .goal input,
   .goal :global(.help) {
     position: relative;
     z-index: 1;
+  }
+  .gbody {
+    margin-left: 26px;
   }
   .control {
     display: grid;
@@ -403,14 +408,14 @@
     border-top: 1px solid var(--line);
   }
   .controls {
-    margin: 4px 0 calc(-1 * var(--pad));
+    margin: 0 0 -16px;
   }
   /* With room for it, two and two: each with its name above. */
   @container page (min-width: 1280px) {
     .controls {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      margin: 4px calc(-1 * var(--pad)) calc(-1 * var(--pad));
+      margin: 0 calc(-1 * var(--pad)) -16px;
     }
     .control {
       grid-template-columns: minmax(0, 1fr);
@@ -449,38 +454,30 @@
   .own > .stack {
     padding: 16px 0 0 28px;
   }
+  .summary {
+    margin: 0 calc(-1 * var(--pad));
+    padding: 16px var(--pad) 0;
+    border-top: 1px solid var(--line);
+  }
   .changes {
     display: grid;
-    gap: 8px;
+    gap: 6px;
   }
   .changes li {
     display: grid;
-    grid-template-columns: 272px minmax(0, 1fr);
+    grid-template-columns: 240px minmax(0, 1fr);
     gap: 0 12px;
   }
   .from {
     color: var(--ink-3);
   }
-  .lasts {
-    padding-top: 16px;
-    border-top: 1px solid var(--line);
-  }
-  .lasts p {
-    max-width: 78ch;
+  .reset {
+    margin-left: auto;
   }
   .short {
     max-width: 416px;
   }
   @container page (max-width: 760px) {
-    .goal {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 4px;
-    }
-    .goal > :last-child {
-      margin-left: 28px;
-      font-size: 13px;
-      line-height: 20px;
-    }
     .control {
       grid-template-columns: minmax(0, 1fr);
     }

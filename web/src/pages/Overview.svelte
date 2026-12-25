@@ -41,7 +41,7 @@
           <li><Mark level={c.status === 'fail' ? 'fail' : 'warn'} label={c.status === 'fail' ? t('Hay que arreglarlo', 'Needs fixing') : t('Conviene revisar', 'Worth a look')} /><a href="#/{pageOf(c.page || 'doctor')}" onclick={() => c.gpu && app.choose(c.gpu)}><span class="what"><span>{tx(c.title)}</span>{#if card(c)}<span class="muted">{card(c)}</span>{/if}</span> <Icon name="chevron" size={14} /></a></li>
         {/each}
       </ul>
-      <p class="all"><a href="#/doctor">{issues.length > 5 ? t(`Ver los ${issues.length} avisos, explicados`, `See all ${issues.length} findings, explained`) : t('Qué significan y cómo se arreglan', 'What they mean and how to fix them')}</a></p>
+      <p class="all"><a href="#/doctor">{issues.length > 5 ? t(`Ver los ${issues.length} avisos`, `See all ${issues.length} findings`) : t('Ver diagnóstico', 'See diagnostics')}</a></p>
     </section>
   {/if}
 

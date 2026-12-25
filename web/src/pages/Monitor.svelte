@@ -12,14 +12,14 @@
   import Notice from '../ui/Notice.svelte'
   import Page from '../ui/Page.svelte'
 
-  const ranges = [
+  const ranges = $derived([
     { m: 5, name: '5 min' },
     { m: 15, name: '15 min' },
     { m: 60, name: '1 h' },
     { m: 360, name: '6 h' },
     { m: 1440, name: '24 h' },
     { m: 10080, name: t('7 días', '7 days') },
-  ]
+  ])
   let minutes = $state(15)
   let history = $state.raw<History | null>(null)
   let error = $state('')
@@ -31,35 +31,43 @@
   const resting = $derived(mode === 'asleep' || mode === 'idle')
 
   let shown = ''
+  let turn = 0
   $effect(() => {
+    if (app.tab === 'logs') return
     const bdf = card
     const m = minutes
     void mode // the figures go, or come back, with it
     if (!bdf) return
     let dead = false
     let got = false
+    let timer = 0
+    const mine = ++turn
+    // With another period the charts stay until the new readings arrive.
+    if (bdf !== shown) {
+      history = null
+      error = ''
+    }
+    shown = bdf
     const read = async () => {
       try {
         const h = await get<History>(`gpus/${bdf}/history?minutes=${m}`)
-        if (dead) return
+        if (dead || mine !== turn) return
         history = h
         got = true
         error = ''
       } catch (e) {
-        if (dead) return
+        if (dead || mine !== turn) return
         error = errorText(e)
         if (!got) history = null
       }
+      // The points of a long period hardly change, but the figures are always the latest reading.
+      if (!dead && mine === turn) timer = window.setTimeout(read, m <= 15 ? 2000 : 5000)
     }
-    // With another period the charts stay until the new readings arrive.
-    if (bdf !== shown) history = null
-    shown = bdf
-    read()
-    // The points of a long period hardly change, but the figures are always the latest reading.
-    const timer = setInterval(read, m <= 15 ? 2000 : 5000)
+    void read()
     return () => {
       dead = true
-      clearInterval(timer)
+      turn++
+      clearTimeout(timer)
     }
   })
 
@@ -143,12 +151,12 @@
       },
       {
         id: 'memory',
-        title: t('Memoria, frecuencia y tráfico', 'Memory, clock and traffic'),
+        title: t('Memoria y frecuencia', 'Memory and clock'),
         hue: 'memory',
         charts: [
-          { id: 'vram', title: t('Memoria ocupada o reservada', 'Memory in use or reserved'), unit: 'GiB', digits: 1, max: s?.vram.total ? Math.round(s.vram.total / 2 ** 30) : undefined, lines: lines([['vram.used', t('Memoria', 'Memory'), { steps: true }]], 1 / 2 ** 30) },
+          { id: 'vram', title: t('Memoria en uso', 'Memory in use'), unit: 'GiB', digits: 1, max: s?.vram.total ? Math.round(s.vram.total / 2 ** 30) : undefined, lines: lines([['vram.used', t('Memoria', 'Memory'), { steps: true }]], 1 / 2 ** 30) },
           { id: 'clock', title: t('Frecuencia', 'Clock'), unit: 'MHz', lines: lines([['clock.0', t('Gráficos y cálculo', 'Graphics and compute')], ['clock.1', t('Vídeo', 'Video')]]) },
-          { id: 'bandwidth', title: t('Tráfico de la memoria', 'Memory traffic'), unit: 'GB/s', digits: 1, lines: lines([['vram.gbps', t('Memoria', 'Memory')]]) },
+          { id: 'bandwidth', title: t('Tráfico VRAM', 'VRAM traffic'), unit: 'GB/s', digits: 1, lines: lines([['vram.gbps', t('Memoria', 'Memory')]]) },
           { id: 'pcie', title: t('Tráfico PCIe', 'PCIe traffic'), unit: 'MB/s', lines: lines([['pcie.rx', t('Recibe', 'Received')], ['pcie.tx', t('Envía', 'Sent')]]) },
         ],
       },
@@ -289,8 +297,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px 24px;
+    gap: 8px 12px;
   }
   .group {
     display: grid;

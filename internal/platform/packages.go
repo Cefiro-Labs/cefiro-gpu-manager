@@ -70,7 +70,19 @@ func (d *DriversState) askOther(ctx context.Context, h host.Host, p model.Platfo
 	find := func(line *regexp.Regexp, out string) map[string]string {
 		all := map[string]string{}
 		for _, m := range line.FindAllStringSubmatch(out, -1) {
-			all[m[1]] = m[2]
+			name, ver := m[1], m[2]
+			prev, seen := all[name]
+			if !seen {
+				all[name] = ver
+				continue
+			}
+			// Prefer the running kernel when multiple kernels are installed, or the highest version.
+			if d.Kernel != "" && strings.HasPrefix(d.Kernel, prev) && !strings.HasPrefix(d.Kernel, ver) {
+				continue
+			}
+			if d.Kernel != "" && strings.HasPrefix(d.Kernel, ver) || compareVer(ver, prev) > 0 {
+				all[name] = ver
+			}
 		}
 		return all
 	}

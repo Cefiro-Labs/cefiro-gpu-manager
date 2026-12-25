@@ -75,6 +75,12 @@ func (c *Collector) WriteMetrics(w io.Writer) {
 			p(flag(t.Stale), "sensor", t.Key)
 		}
 	})
+	metric("temperature_hot", "1 when the GPU temperature is above the configured alert threshold.", func(s *model.Sample, p put) {
+		p(flag(s.Hot))
+	})
+	metric("latched", "1 when the card looks stuck drawing high power at rest.", func(s *model.Sample, p put) {
+		p(flag(Latched(s)))
+	})
 	metric("fan_rpm", "Fan speed.", func(s *model.Sample, p put) {
 		for _, f := range s.Fans {
 			p(float64(f.RPM), "fan", strconv.Itoa(f.N))

@@ -21,7 +21,7 @@ func Signed(jcat []byte, files map[string][]byte) (at time.Time, err error) {
 			continue
 		}
 		for _, s := range signatures([]jcatItem{i}) {
-			t, err := lvfsSigned(s, data)
+			t, err := lvfsSigned(s, data, true)
 			if err != nil {
 				why = append(why, fmt.Errorf("%.100q: %w", i.ID, err))
 			} else if at.IsZero() || t.Before(at) {

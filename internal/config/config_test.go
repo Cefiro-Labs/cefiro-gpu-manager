@@ -253,16 +253,38 @@ func TestNewDirectory(t *testing.T) {
 func TestNoRoomHere(t *testing.T) {
 	h := &host{copy: string(of(map[string]*Card{a: b50().with("sriov", 2, 9)}).JSON())}
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "config.json.tmp"), 0o755); err != nil {
+	s := open(t, dir)
+	if err := os.Mkdir(filepath.Join(dir, "config.json"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	s := open(t, dir)
 	s.Host = h.reach()
 	if _, err := s.Follow(); err == nil || len(s.Get().Cards) != 0 || s.Follows(of(map[string]*Card{a: b50().with("sriov", 2, 9)})) {
 		t.Errorf("%v %s", err, s.Get().JSON())
 	}
 	if err := s.UpdateCard(gpu(b50()), split(3)); err == nil || h.wrote != 0 {
 		t.Errorf("%v, written %d times", err, h.wrote)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Errorf("temp files left behind: %v (%v)", entries, err)
+	}
+}
+
+func TestAtomicWritePermissionsAndCleanup(t *testing.T) {
+	dir := t.TempDir()
+	s := open(t, dir)
+	if err := s.UpdateCard(gpu(b50()), split(2)); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("config.json perm = %o, want 0600", info.Mode().Perm())
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "config.json" {
+		t.Errorf("unexpected files in %s: %v (%v)", dir, entries, err)
 	}
 }
 

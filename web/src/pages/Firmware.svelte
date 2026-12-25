@@ -161,29 +161,40 @@
       app.fail(e)
     }
   }
+  let protecting = $state(false)
   async function protect(on: boolean) {
-    if (!bdf) return
+    const target = bdf
+    if (!target || protecting) return
+    protecting = true
     try {
-      await post(`gpus/${bdf}/firmware/protect`, { protected: on })
+      await post(`gpus/${target}/firmware/protect`, { protected: on })
+      if (bdf !== target) return
       if (on) delete picked.fwdata // or unlocking would choose it again
       await status.reload()
     } catch (e) {
       app.fail(e)
+    } finally {
+      protecting = false
     }
   }
 
   let uploading = $state('')
   let uploadError = $state('')
-  async function upload(files: FileList | null) {
-    for (const f of files ?? []) {
+  async function upload(input: HTMLInputElement) {
+    const files = [...(input.files ?? [])]
+    input.value = ''
+    if (!files.length) return
+    uploadError = ''
+    const errors: string[] = []
+    for (const f of files) {
       uploading = f.name
-      uploadError = ''
       try {
         await api('POST', `firmware/images?name=${encodeURIComponent(f.name)}`, f)
       } catch (e) {
-        uploadError = `${f.name}: ${errorText(e)}`
+        errors.push(`${f.name}: ${errorText(e)}`)
       }
     }
+    uploadError = errors.join(' · ')
     uploading = ''
     app.epoch++
   }
@@ -201,9 +212,9 @@
 {#snippet line(c: Component, r: Row)}
   {const x = $derived(r.image)}
   {#if keeps(r)}
-    <input type="radio" name={c} aria-label={t(`Dejar la ${spoken(r)}`, `Keep ${spoken(r)}`)} checked={!changes(c)} onclick={(e) => { e.stopPropagation(); delete picked[c] }} />
+    <input type="radio" name={c} aria-label={t(`Dejar la ${spoken(r)}`, `Keep ${spoken(r)}`)} checked={!changes(c)} onclick={(e) => e.stopPropagation()} onchange={() => delete picked[c]} />
   {:else if x}
-    <input type="radio" name={c} aria-label={t(`Elegir ${spoken(r)}`, `Choose ${spoken(r)}`)} disabled={!eligible(x)} checked={chosen.includes(x.image.sha256)} onclick={(e) => { e.stopPropagation(); picked[c] = x.image.sha256 }} />
+    <input type="radio" name={c} aria-label={t(`Elegir ${spoken(r)}`, `Choose ${spoken(r)}`)} disabled={!eligible(x)} checked={chosen.includes(x.image.sha256)} onclick={(e) => e.stopPropagation()} onchange={() => (picked[c] = x.image.sha256)} />
   {/if}
   <span class="mono">{r.version}</span>
   <span class="tags">
@@ -264,7 +275,7 @@
             {#if !n && !locked(dataOf(p)) && !stuck(p)}<Pill>{t('Ya la tienes', 'You have it')}</Pill>{:else if p.recommended && !stuck(p)}<Pill tone="good">{t('Recomendada', 'Recommended')}</Pill>{/if}
           {/snippet}
           {#if locked(dataOf(p))}
-            <span class="held small"><Icon name="lock" /><span>{p.id === 'flexible' ? t('Tu configuración está bloqueada: habría que desbloquearla', 'Your configuration is locked: it would have to be unlocked') : t(`Tu configuración está bloqueada: se queda la tuya${profile && profile.vfs >= 0 ? `, con ${count(profile.vfs)}` : ''}`, `Your configuration is locked: yours stays${profile && profile.vfs >= 0 ? `, with ${count(profile.vfs)}` : ''}`)}</span></span>
+            <span class="held small"><Icon name="lock" /><span>{p.id === 'flexible' ? t('Configuración bloqueada: desbloquéala para cambiarla', 'Configuration locked: unlock it to change it') : t(`Bloqueada: se queda la tuya${profile && profile.vfs >= 0 ? ` (${count(profile.vfs)})` : ''}`, `Locked: yours stays${profile && profile.vfs >= 0 ? ` (${count(profile.vfs)})` : ''}`)}</span></span>
           {/if}
           {#if dataOf(p)?.via}
             <span class="held small"><Icon name="info" /><span>{t(`Son dos pasos: primero la ${dataOf(p)?.via?.version} y, cuando el equipo vuelva a arrancar, la golden`, `It takes two steps: first ${dataOf(p)?.via?.version} and, once the machine has started again, the golden`)}</span></span>
@@ -306,7 +317,7 @@
                 {#if x.via && !locked(x)}<Pill>{t('Paso 1 de 2', 'Step 1 of 2')}</Pill>{/if}
                 <span class="small muted">
                   {#if locked(x)}{t('Bloqueada: se queda como está', 'Locked: it stays as it is')}
-                  {:else if x.status === 'change'}{next(x).published ? t(`Publicada el ${day(next(x).published)}`, `Published on ${day(next(x).published)}`) : ''}{next(x).sha256 ? '' : t('. Falta descargarla', '. Still to be downloaded')}
+                  {:else if x.status === 'change'}{[next(x).published ? t(`Publicada el ${day(next(x).published)}`, `Published on ${day(next(x).published)}`) : '', next(x).sha256 ? '' : t('Falta descargarla', 'Still to be downloaded')].filter(Boolean).join('. ')}
                   {:else if x.status === 'same'}{t('Ya la tienes', 'You already have it')}
                   {:else if x.status === 'keep'}{t(`La tuya es más nueva que la ${x.version}: se queda`, `Yours is newer than ${x.version}: it stays`)}
                   {:else if x.status === 'none'}{tx(x.why)}{t(': se queda la que tiene', ': it keeps the one it has')}
@@ -328,7 +339,7 @@
                     <Changes changes={preset.changes} />
                   </details>
                 {/if}
-                <div><button class="btn small" onclick={() => protect(!fw.protected)}><Icon name={fw.protected ? 'lock' : 'unlock'} /> {fw.protected ? t('Desbloquear la configuración', 'Unlock the configuration') : t('Dejar la mía y bloquearla', 'Keep mine and lock it')}</button></div>
+                <div><button class="btn small" disabled={protecting} onclick={() => protect(!fw.protected)}><Icon name={fw.protected ? 'lock' : 'unlock'} /> {fw.protected ? t('Desbloquear la configuración', 'Unlock the configuration') : t('Dejar la mía y bloquearla', 'Keep mine and lock it')}</button></div>
               {/if}
             </div>
           </li>
@@ -338,18 +349,18 @@
           <li>
             <span class="what">{t('Qué te pide', 'What it asks of you')}</span>
             <ul class="asks">
-              {#if users.length}<li>{t(`Apagar antes lo que usa la tarjeta: ${users.join(', ')}`, `Shutting down first what uses the card: ${users.join(', ')}`)}</li>{/if}
-              <li>{t('Unos minutos sin apagar ni reiniciar el equipo mientras escribe', 'A few minutes without turning off or restarting the machine while it writes')}</li>
-              <li>{todo.some((x) => x.component === 'fwcode') ? t('Al terminar, apagar el equipo y desenchufarlo 30 segundos', 'At the end, shutting the machine down and unplugging it for 30 seconds') : t('Al terminar, reiniciar el equipo', 'At the end, restarting the machine')}</li>
-              {#if twoSteps(preset)}<li>{t('Volver a esta página cuando arranque, para el paso 2: la golden', 'Coming back to this page when it has started, for step 2: the golden')}</li>{/if}
+              {#if users.length}<li>{t(`Apagar: ${users.join(', ')}`, `Shut down: ${users.join(', ')}`)}</li>{/if}
+              <li>{t('No apagar ni reiniciar mientras escribe', 'Do not turn off or restart while writing')}</li>
+              <li>{todo.some((x) => x.component === 'fwcode') ? t('Después: apagar y desenchufar 30 s', 'Afterwards: power off and unplug for 30 s') : t('Después: reiniciar el equipo', 'Afterwards: restart the machine')}</li>
+              {#if twoSteps(preset)}<li>{t('Al arrancar, volver aquí para el paso 2 (golden)', 'After restart, return here for step 2 (golden)')}</li>{/if}
             </ul>
           </li>
           {#if copyFirst}
             <li>
-              <span class="what">{t('Copia de la memoria', 'Copy of the memory')} <Help about={t('Copia de la memoria', 'Copy of the memory')} text={copyWhy} /></span>
-              <div class="stack tight">
-                <p>{backups.value?.length ? t('De esta tarjeta todavía no tienes ninguna: las de abajo son de otra que estuvo en su sitio.', 'You have none of this card yet: those below are of another one that was in its place.') : t('Todavía no tienes ninguna.', 'You have none yet.')} {copyFor}</p>
-                <div><button class="btn small" disabled={app.planning} onclick={() => bdf && app.propose({ kind: 'firmware.backup', gpu: bdf })}>{t('Hacer una copia', 'Make a copy')}</button></div>
+              <span class="what">{t('Copia de la memoria', 'Copy of the memory')} <Help about={t('Copia de la memoria', 'Copy of the memory')} text={`${copyWhy}\n${copyFor}`} /></span>
+              <div class="row">
+                <span class="muted">{backups.value?.length ? t('De esta tarjeta todavía no tienes ninguna (las de abajo son de otra).', 'You have none of this card yet (those below are of another).') : t('Sin copia todavía.', 'No copy yet.')}</span>
+                <button class="btn small" disabled={app.planning} onclick={() => bdf && app.propose({ kind: 'firmware.backup', gpu: bdf })}>{t('Hacer una copia', 'Make a copy')}</button>
               </div>
             </li>
           {/if}
@@ -384,7 +395,7 @@
                   {#if list.some((r) => r.image?.image.late)}<p>{lateWhy}</p>{/if}
                 </Help>
               </div>
-              {#if c === 'fwdata' && fw.protected && list.some((r) => r.image && !keeps(r))}<p class="small held"><Icon name="lock" /><span>{t('Bloqueada.', 'Locked.')} <button class="link" onclick={() => protect(false)}>{t('Desbloquear', 'Unlock')}</button></span></p>{/if}
+              {#if c === 'fwdata' && fw.protected && list.some((r) => r.image && !keeps(r))}<p class="small held"><Icon name="lock" /><span>{t('Bloqueada.', 'Locked.')} <button class="link" disabled={protecting} onclick={() => protect(false)}>{t('Desbloquear', 'Unlock')}</button></span></p>{/if}
             </header>
             {#each list as r (r.image?.image.sha256 ?? '')}
               {const x = $derived(r.image)}
@@ -441,9 +452,9 @@
           </div>
           {#if app.gpu}<span class="small muted">{app.gpu.board ? t(`Placa de ${app.gpu.board}`, `Board from ${app.gpu.board}`) : t('Placa de un fabricante que Cefiro no conoce', 'Board from a maker that Cefiro does not know')} <span class="mono">{app.gpu.subVendor}:{app.gpu.subDevice}</span>{#if fw.label}{t(`, nota del fabricante: ${fw.label}`, `, maker's note: ${fw.label}`)}{/if}</span>{/if}
         </div>
-        <button class="btn small" onclick={() => protect(!fw.protected)}>
+        <button class="btn small" disabled={protecting} onclick={() => protect(!fw.protected)}>
           <Icon name={fw.protected ? 'lock' : 'unlock'} />
-          {fw.protected ? t('Bloqueada: desbloquear', 'Locked: unlock') : t('Desbloqueada: volver a bloquear', 'Unlocked: lock again')}
+          {fw.protected ? t('Desbloquear', 'Unlock') : t('Bloquear', 'Lock')}
         </button>
       </div>
       {#if profile}
@@ -469,17 +480,17 @@
         {#if fw.fwupd.blocked}
           <p class="small muted">
             {t('El actualizador del sistema (fwupd) tiene prohibido tocar esta pieza.', 'The system updater (fwupd) is forbidden to touch this part.')}
-            <button class="link" onclick={() => app.propose({ kind: 'fwupd.guard', block: false })}>{t('Permitirlo', 'Allow it')}</button>
+            <button class="link" disabled={app.planning} onclick={() => app.propose({ kind: 'fwupd.guard', block: false })}>{t('Permitirlo', 'Allow it')}</button>
           </p>
         {:else if fw.rare}
           <Notice level={profile?.golden ? 'danger' : 'warn'} title={t('El actualizador del sistema podría cambiarla', 'The system updater could change it')} help={t('fwupd está instalado y la versión pública le parece más nueva.', 'fwupd is installed and the public version looks newer to it.')}>
             <p>{t('Un «fwupdmgr update» bastaría para perder esta configuración.', 'One “fwupdmgr update” would be enough to lose this configuration.')}</p>
-            <div><button class="btn small" onclick={() => app.propose({ kind: 'fwupd.guard', block: true })}>{t('Impedírselo', 'Prevent it')}</button></div>
+            <div><button class="btn small" disabled={app.planning} onclick={() => app.propose({ kind: 'fwupd.guard', block: true })}>{t('Impedírselo', 'Prevent it')}</button></div>
           </Notice>
         {:else}
           <p class="small muted">
             {t('El actualizador del sistema (fwupd) puede cambiar esta pieza si sale una versión más nueva.', 'The system updater (fwupd) can change this part if a newer version comes out.')}
-            <button class="link" onclick={() => app.propose({ kind: 'fwupd.guard', block: true })}>{t('Impedírselo', 'Prevent it')}</button>
+            <button class="link" disabled={app.planning} onclick={() => app.propose({ kind: 'fwupd.guard', block: true })}>{t('Impedírselo', 'Prevent it')}</button>
           </p>
         {/if}
       {/if}
@@ -490,59 +501,58 @@
     <section class="panel stack">
       <div class="row between">
         <div class="helped">
-          <h2>{t('Copia de la memoria de la tarjeta', "Copy of the card's memory")}</h2>
-          <Help about={t('Copia de la memoria de la tarjeta', "Copy of the card's memory")} text={copyWhy} />
+          <h2>{t('Copia de la memoria', 'Copy of the memory')}</h2>
+          <Help about={t('Copia de la memoria', 'Copy of the memory')} text={`${copyWhy}\n${copyFor}`} />
         </div>
-        {#if !copyFirst}<button class="btn" disabled={app.planning || !fw?.available} onclick={() => bdf && app.propose({ kind: 'firmware.backup', gpu: bdf })}>{t('Hacer una copia', 'Make a copy')}</button>{/if}
+        {#if !copyFirst}<button class="btn small" disabled={app.planning || !fw?.available} onclick={() => bdf && app.propose({ kind: 'firmware.backup', gpu: bdf })}>{t('Hacer una copia', 'Make a copy')}</button>{/if}
       </div>
       {#if backups.value?.length}
-        <p class="small">{t('Descárgala y guárdala en otro equipo.', 'Download it and keep it on another machine.')} {copyFor}</p>
+        <p class="small muted">{t('Descárgala y guárdala en otro equipo.', 'Download it and keep it on another machine.')}</p>
         <ul class="mono rows">{#each backups.value as b}<li><a href="/api/gpus/{bdf}/backups/{b}" download>{b}</a></li>{/each}</ul>
-      {:else if backups.value}<p class="small">{t('Todavía no tienes ninguna.', 'You have none yet.')} {copyFor}</p>{/if}
+      {:else if backups.value}<p class="small muted">{t('Sin copia todavía.', 'No copy yet.')}</p>{/if}
     </section>
   {/if}
 
   <section class="panel stack">
     <div class="row between">
       <div class="helped">
-        <h2>{t('Conseguir firmware', 'Get firmware')}</h2>
-        <Help about={t('Conseguir firmware', 'Get firmware')} text={t('Intel no permite redistribuirlo, así que se descarga de LVFS o de Intel y se comprueba la huella de cada imagen. También puedes subir un .bin, un .cab o el instalador .exe de Intel.', 'Intel does not allow redistributing it, so it is downloaded from LVFS or from Intel and the fingerprint of each image is checked. You can also upload a .bin, a .cab or Intel’s .exe installer.')} />
+        <h2>{t('Biblioteca', 'Library')}{#if images.value?.length}{' '}<span class="muted num">{images.value.length}</span>{/if}</h2>
+        <Help about={t('Biblioteca', 'Library')} text={t('Intel no permite redistribuirlo, así que se descarga de LVFS o de Intel y se comprueba la huella de cada imagen. También puedes subir un .bin, un .cab o el instalador .exe de Intel.', 'Intel does not allow redistributing it, so it is downloaded from LVFS or from Intel and the fingerprint of each image is checked. You can also upload a .bin, a .cab or Intel’s .exe installer.')} />
       </div>
       <div class="row">
-        <a class={['btn', empty && !cure.length && 'primary']} href="#/downloads"><Icon name="downloads" /> {t('Ver las descargas', 'See the downloads')}</a>
-        <label class="btn upload">
+        <a class={['btn small', empty && !cure.length && 'primary']} href="#/downloads"><Icon name="downloads" /> {t('Descargas', 'Downloads')}</a>
+        <label class="btn small upload">
           <Icon name="up" />
-          {uploading ? t(`Subiendo ${uploading}…`, `Uploading ${uploading}…`) : t('Subir un archivo', 'Upload a file')}
-          <input class="visually-hidden" type="file" accept=".bin,.cab,.exe" multiple disabled={!!uploading} onchange={(e) => upload(e.currentTarget.files)} />
+          {uploading ? t(`Subiendo ${uploading}…`, `Uploading ${uploading}…`) : t('Subir archivo', 'Upload file')}
+          <input class="visually-hidden" type="file" accept=".bin,.cab,.exe" multiple disabled={!!uploading} onchange={(e) => upload(e.currentTarget)} />
         </label>
       </div>
     </div>
-    {#if empty}<p>{t('En la biblioteca no hay ninguna imagen para esta tarjeta', 'The library has no image for this card')}</p>{/if}
+    {#if empty}<p class="small muted">{t('En la biblioteca no hay ninguna imagen para esta tarjeta', 'The library has no image for this card')}</p>{/if}
     {#if uploadError}<Notice level="danger" title={uploadError} />{/if}
+    {#if images.value?.length}
+      <details class="lib">
+        <summary class="small">{images.value.length === 1 ? t('Ver 1 imagen guardada', 'See 1 saved image') : t(`Ver ${images.value.length} imágenes guardadas`, `See ${images.value.length} saved images`)}</summary>
+        <div class="scroll-x">
+          <table>
+            <thead><tr><th>{t('Pieza', 'Part')}</th><th>{t('Versión', 'Version')}</th><th>{t('Para', 'For')}</th><th>{t('Particiones', 'Partitions')}</th><th>{t('Origen', 'Origin')}</th><th></th></tr></thead>
+            <tbody>
+              {#each images.value as i (i.sha256)}
+                <tr>
+                  <td>{componentTech(i.component)}</td>
+                  <td><span class="mono">{i.version}</span>{#if i.late}<br /><span class="helped">{@render late()}<Help about={`${componentTech(i.component)} ${i.version}`} text={lateWhy} /></span>{/if}</td>
+                  <td>{i.board || i.chip || '–'}{#if !i.known}<br /><Pill tone="warn">{t('Desconocida', 'Unknown')}</Pill>{/if}</td>
+                  <td class="num">{i.profile?.vfs ?? ''}{#if i.known && i.profile?.golden}{' '}<Pill tone="accent">Golden</Pill>{/if}</td>
+                  <td class="small muted">{i.sources?.[0] ?? i.file}<br />{when(i.addedAt)}</td>
+                  <td><button class="btn quiet small" onclick={() => remove(i)} aria-label={t(`Borrar ${componentTech(i.component)} ${imageName(i)}`, `Delete ${componentTech(i.component)} ${imageName(i)}`)}><Icon name="trash" /></button></td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    {/if}
   </section>
-
-  {#if images.value?.length}
-    <details class="panel">
-      <summary><h2>{images.value.length === 1 ? t('Biblioteca: 1 imagen', 'Library: 1 image') : t(`Biblioteca: ${images.value.length} imágenes`, `Library: ${images.value.length} images`)}</h2></summary>
-      <div class="scroll-x">
-        <table>
-          <thead><tr><th>{t('Pieza', 'Part')}</th><th>{t('Versión', 'Version')}</th><th>{t('Para', 'For')}</th><th>{t('Particiones', 'Partitions')}</th><th>{t('Origen', 'Origin')}</th><th></th></tr></thead>
-          <tbody>
-            {#each images.value as i (i.sha256)}
-              <tr>
-                <td>{componentTech(i.component)}</td>
-                <td><span class="mono">{i.version}</span>{#if i.late}<br /><span class="helped">{@render late()}<Help about={`${componentTech(i.component)} ${i.version}`} text={lateWhy} /></span>{/if}</td>
-                <td>{i.board || i.chip || '–'}{#if !i.known}<br /><Pill tone="warn">{t('Desconocida', 'Unknown')}</Pill>{/if}</td>
-                <td class="num">{i.profile?.vfs ?? ''}{#if i.known && i.profile?.golden}{' '}<Pill tone="accent">Golden</Pill>{/if}</td>
-                <td class="small muted">{i.sources?.[0] ?? i.file}<br />{when(i.addedAt)}</td>
-                <td><button class="btn quiet small" onclick={() => remove(i)} aria-label={t(`Borrar ${componentTech(i.component)} ${imageName(i)}`, `Delete ${componentTech(i.component)} ${imageName(i)}`)}><Icon name="trash" /></button></td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    </details>
-  {/if}
 </Page>
 
 <style>
@@ -663,8 +673,8 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  details.panel[open] summary {
-    margin-bottom: 16px;
+  .lib[open] summary {
+    margin-bottom: 12px;
   }
   /* The button that deletes stays in sight when the table does not fit. */
   :is(th, td):last-child {

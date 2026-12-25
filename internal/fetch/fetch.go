@@ -194,26 +194,58 @@ func (c *Client) Range(address string, from Hosts, rest time.Duration) func(ctx 
 			}
 		}
 		first = false
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-		defer cancel()
 		span := fmt.Sprintf("%d-%d", off, off+n-1)
-		res, err := c.do(ctx, address, from, map[string]string{"Range": "bytes=" + span})
-		if err != nil {
-			return nil, told(err)
-		}
-		defer res.Body.Close()
-		if res.StatusCode != http.StatusPartialContent {
-			if res.StatusCode == http.StatusOK { // it would send it whole
-				return nil, permanent{errors.New("the server does not give parts of the file")}
+		var last error
+		for try := 1; try <= 3; try++ {
+			if try > 1 {
+				select {
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-time.After(c.Pause * time.Duration(try-1)):
+				}
 			}
-			return nil, told(refusal(res))
+			rctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			res, err := c.do(rctx, address, from, map[string]string{"Range": "bytes=" + span})
+			if err != nil {
+				cancel()
+				last = told(err)
+				var p permanent
+				if ctx.Err() != nil || errors.As(last, &p) || errors.Is(last, ErrRefused) {
+					return nil, last
+				}
+				continue
+			}
+			if res.StatusCode != http.StatusPartialContent {
+				res.Body.Close()
+				cancel()
+				if res.StatusCode == http.StatusOK { // it would send it whole
+					return nil, permanent{errors.New("the server does not give parts of the file")}
+				}
+				last = told(refusal(res))
+				var p permanent
+				if errors.As(last, &p) || errors.Is(last, ErrRefused) {
+					return nil, last
+				}
+				continue
+			}
+			if !strings.HasPrefix(res.Header.Get("Content-Range"), "bytes "+span+"/") {
+				res.Body.Close()
+				cancel()
+				return nil, permanent{errors.New("the server gave another part of the file")}
+			}
+			b := make([]byte, n)
+			_, err = io.ReadFull(res.Body, b)
+			res.Body.Close()
+			cancel()
+			if err == nil {
+				return b, nil
+			}
+			last = told(err)
+			if ctx.Err() != nil {
+				return nil, last
+			}
 		}
-		if !strings.HasPrefix(res.Header.Get("Content-Range"), "bytes "+span+"/") {
-			return nil, permanent{errors.New("the server gave another part of the file")}
-		}
-		b := make([]byte, n)
-		_, err = io.ReadFull(res.Body, b)
-		return b, told(err)
+		return nil, last
 	}
 }
 
@@ -243,7 +275,8 @@ func (c *Client) Save(ctx context.Context, x File, to string, say Report) error 
 	}
 	defer f.Close()
 	d := saving{c: c, x: x, f: f, say: say}
-	for try := 1; ; try++ {
+	const maxAttempts = 25
+	for try, total := 1, 1; ; try, total = try+1, total+1 {
 		before := d.got
 		err := d.request(ctx)
 		if err == nil {
@@ -256,7 +289,7 @@ func (c *Client) Save(ctx context.Context, x File, to string, say Report) error 
 			try = 1 // it advances: only failures in a row count
 		}
 		var p permanent
-		if errors.As(err, &p) || errors.Is(err, ErrDisk) || try >= retries {
+		if errors.As(err, &p) || errors.Is(err, ErrDisk) || try >= retries || total >= maxAttempts {
 			return i18n.Because("La descarga ha fallado", "The download failed", err)
 		}
 		say.Warn("interrupted at %d bytes, trying again: %v", d.got, err)
@@ -318,7 +351,7 @@ func (d *saving) request(ctx context.Context) error {
 	}
 	defer res.Body.Close()
 	switch {
-	case res.StatusCode == http.StatusPartialContent && strings.HasPrefix(res.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", d.got)):
+	case res.StatusCode == http.StatusPartialContent && d.got > 0 && validRange(res.Header.Get("Content-Range"), d.got, res.ContentLength):
 	case res.StatusCode == http.StatusOK:
 		d.got = 0 // from the beginning, by choice of the server or because the file changed
 	default:
@@ -380,6 +413,29 @@ func (d *saving) request(ctx context.Context) error {
 			return err
 		}
 	}
+}
+
+// validRange reports whether a 206 Content-Range covers from start through the end of the file.
+func validRange(header string, start, length int64) bool {
+	rest, ok := strings.CutPrefix(header, "bytes ")
+	if !ok {
+		return false
+	}
+	span, totalStr, ok := strings.Cut(rest, "/")
+	if !ok || totalStr == "*" {
+		return false
+	}
+	fromStr, toStr, ok := strings.Cut(span, "-")
+	if !ok {
+		return false
+	}
+	from, err1 := strconv.ParseInt(fromStr, 10, 64)
+	to, err2 := strconv.ParseInt(toStr, 10, 64)
+	total, err3 := strconv.ParseInt(totalStr, 10, 64)
+	if err1 != nil || err2 != nil || err3 != nil || from != start || to < from || to != total-1 {
+		return false
+	}
+	return length < 0 || to-from+1 == length
 }
 
 // Free is the disk space left where a folder is.

@@ -31,7 +31,7 @@ func Provision(ctx context.Context, h host.Host, cfg *config.Config, log func(st
 	if log == nil {
 		log = func(string) {}
 	}
-	if line, _ := host.ReadString(h, "/proc/cmdline"); has(line, off) {
+	if line, _ := host.ReadString(h, "/proc/cmdline"); isOff(line) {
 		log(off.String() + " on the kernel command line: nothing to do")
 		return nil
 	}
@@ -77,9 +77,7 @@ func provision(e *plan.Exec, bdf string, c *config.Card, split, tune bool) error
 		return errors.New("the card's firmware offers no partitions")
 	}
 	ready := func() bool {
-		return pci.Driver(h, bdf) == "xe" && h.Exists(pci.Dev(bdf, "drm")) &&
-			// xe publishes the first one or both, depending on the kernel.
-			(!split || h.Exists(pci.Dev(bdf, "sriov_numvfs")) && (h.Exists(pci.Dev(bdf, "sriov_admin")) || h.Exists("/sys/kernel/debug/dri/"+bdf)))
+		return pci.Driver(h, bdf) == "xe" && h.Exists(pci.Dev(bdf, "drm"))
 	}
 	if err := e.Wait(readyTimeout, "xe to take the card", ready); err != nil {
 		if d := pci.Driver(h, bdf); d != "" && d != "xe" {

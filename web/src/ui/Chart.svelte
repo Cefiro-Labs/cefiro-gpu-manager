@@ -80,6 +80,7 @@
   let open = $state(false)
 
   const count = $derived(Math.max(2, ...lines.map((l) => l.values.length)))
+  const active = $derived(hover !== null && hover >= 0 && hover < count ? hover : null)
   const limit = $derived(lines.find((l) => l.dashed))
   const readings = $derived(lines.filter((l) => !l.dashed))
   const shown = $derived(readings.some((l) => l.key === only) ? readings.filter((l) => l.key === only) : readings)
@@ -164,7 +165,7 @@
     return out
   })
   const worst = (list: Mark[]) => (['serious', 'warn'] as const).find((v) => list.some((m) => m.level === v)) ?? 'info'
-  const flagged = $derived(hover === null ? undefined : flags.toSorted((a, b) => Math.abs(a.at - x(hover!)) - Math.abs(b.at - x(hover!))).find((f) => Math.abs(f.at - x(hover!)) < 8))
+  const flagged = $derived(active === null ? undefined : flags.toSorted((a, b) => Math.abs(a.at - x(active)) - Math.abs(b.at - x(active))).find((f) => Math.abs(f.at - x(active)) < 8))
   /** What the average hides at a moment, when it is worth saying. */
   const range = (l: Line, i: number) => {
     const s = soft.get(l.key)
@@ -173,14 +174,15 @@
   }
 
   function point(e: PointerEvent) {
+    if (width <= left + right || count < 2) return
     const r = (e.currentTarget as Element).getBoundingClientRect()
     hover = Math.max(0, Math.min(count - 1, Math.round(((e.clientX - r.left - left) / (width - left - right)) * (count - 1))))
   }
   function key(e: KeyboardEvent) {
     const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
-    if (!d) return
+    if (!d || count < 2) return
     e.preventDefault()
-    hover = Math.max(0, Math.min(count - 1, (hover ?? count - 1) + d * Math.max(1, reach)))
+    hover = Math.max(0, Math.min(count - 1, (active ?? count - 1) + d * Math.max(1, reach)))
   }
   const heads = $derived(shown.slice(0, 2))
 </script>
@@ -222,8 +224,8 @@
         {#each lines as l, k (l.key)}
           <line class="grid" x1={left} x2={width - right} y1={y(0, k)} y2={y(0, k)} />
           <text class="name" x="0" y={y(0, k) - 4}>{l.name}</text>
-          <text class="value" x={width} y={y(0, k) - 4} text-anchor="end">{show(hover === null ? l.now : drawn(l)[hover])}</text>
-          {#if hover !== null}<text class="tick" x={width} y={y(0, k) - 22} text-anchor="end">{range(l, hover)}</text>{/if}
+          <text class="value" x={width} y={y(0, k) - 4} text-anchor="end">{show(active === null ? l.now : drawn(l)[active])}</text>
+          {#if active !== null}<text class="tick" x={width} y={y(0, k) - 22} text-anchor="end">{range(l, active)}</text>{/if}
         {/each}
       {:else}
         {#each ticks as v}
@@ -259,21 +261,21 @@
         {const level = $derived(worst(f.list))}
         <g class={['flag', level]}><line x1={f.at} x2={f.at} y1={top} y2={H - bottom} /><circle cx={f.at} cy={top} r={level === 'info' ? 2.5 : 4} /></g>
       {/each}
-      {#if hover !== null}
-        <line class="cross" x1={x(hover)} x2={x(hover)} y1={top} y2={H - bottom} />
+      {#if active !== null}
+        <line class="cross" x1={x(active)} x2={x(active)} y1={top} y2={H - bottom} />
         {#each shown as l (l.key)}
-          {const v = $derived(drawn(l)[hover])}
-          {#if v !== null && v !== undefined}<circle cx={x(hover)} cy={y(v, readings.indexOf(l))} r="4" style:--c={tone(l)} class="dot" />{/if}
+          {const v = $derived(drawn(l)[active])}
+          {#if v !== null && v !== undefined}<circle cx={x(active)} cy={y(v, readings.indexOf(l))} r="4" style:--c={tone(l)} class="dot" />{/if}
         {/each}
       {/if}
     </svg>
-    {#if hover !== null}
-      <div class="tip" role="status" style:left={x(hover) < width / 2 ? `${x(hover) + 12}px` : undefined} style:right={x(hover) < width / 2 ? undefined : `${width - x(hover) + 12}px`}>
-        <p class="when">{moment(hover)}</p>
+    {#if active !== null}
+      <div class="tip" role="status" style:left={x(active) < width / 2 ? `${x(active) + 12}px` : undefined} style:right={x(active) < width / 2 ? undefined : `${width - x(active) + 12}px`}>
+        <p class="when">{moment(active)}</p>
         {#if !lanes}
           <ul>
-            {#each shown.toSorted((a, b) => (drawn(b)[hover!] ?? -1) - (drawn(a)[hover!] ?? -1)) as l (l.key)}
-              <li><i style:background={tone(l)}></i><span>{l.name}</span><b>{show(drawn(l)[hover])}</b>{#if range(l, hover)}<small>{range(l, hover)}</small>{/if}</li>
+            {#each shown.toSorted((a, b) => (drawn(b)[active] ?? -1) - (drawn(a)[active] ?? -1)) as l (l.key)}
+              <li><i style:background={tone(l)}></i><span>{l.name}</span><b>{show(drawn(l)[active])}</b>{#if range(l, active)}<small>{range(l, active)}</small>{/if}</li>
             {/each}
           </ul>
         {/if}
@@ -281,7 +283,7 @@
       </div>
     {/if}
   </div>
-  {#if readings.length > 1 && !lanes && !(big && !large)}
+  {#if readings.length > 1 && !lanes && !big}
     <ul class="legend">
       {#each readings as l (l.key)}
         <li style:--c={tone(l)}>

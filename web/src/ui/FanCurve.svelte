@@ -32,7 +32,7 @@
   }
   /** Takes the nearest point: a finger does not hit the exact one. */
   function take(e: PointerEvent) {
-    if (disabled || !svg) return
+    if (disabled || !svg || (e.pointerType === 'mouse' && e.button !== 0)) return
     const [a, b] = at(e)
     const far = points.map((p) => Math.hypot(x(p.tempC) - a, y(p.percent) - b))
     const least = Math.min(...far)
@@ -61,7 +61,11 @@
     <line class="grid" x1={L} x2={W - 16} y1={y(p)} y2={y(p)} /><text x={L - 8} y={y(p) + 4} text-anchor="end">{p} %</text>
   {/each}
   {#each [30, 40, 50, 60, 70, 80, 90, 100] as c}<text x={x(c)} y={H - 6} text-anchor="middle">{c}°</text>{/each}
-  {#if now}<line class="now" x1={x(now)} x2={x(now)} y1={10} y2={H - B} /><text x={x(now) + 5} y={20}>{t('ahora', 'now')} {num(now)} °C</text>{/if}
+  {#if now !== undefined}
+    {const nx = $derived(x(Math.min(hi, Math.max(lo, now))))}
+    <line class="now" x1={nx} x2={nx} y1={10} y2={H - B} />
+    <text x={now > 75 ? nx - 5 : nx + 5} y={20} text-anchor={now > 75 ? 'end' : 'start'}>{t('ahora', 'now')} {num(now)} °C</text>
+  {/if}
   <path d={line} />
   {#each points as p, i (i)}
     <circle

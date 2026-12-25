@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"cefiro-gpu-manager/internal/host"
@@ -248,9 +247,7 @@ func driverFirmware(e *env, g *model.GPU) []model.Check {
 	if l := grep(k.lines, gucVersion, g.BDF); len(l) > 0 {
 		m := gucVersion.FindStringSubmatch(l[len(l)-1])
 		version = m[1] + "." + m[2] + "." + m[3]
-		major, _ := strconv.Atoi(m[1])
-		minor, _ := strconv.Atoi(m[2])
-		old = major < 70 || major == 70 && minor < 55
+		old = older(version, "70.55.3")
 		c.Evidence = "GuC " + version
 	}
 	failed := grep(k.lines, gucFailed, g.BDF)

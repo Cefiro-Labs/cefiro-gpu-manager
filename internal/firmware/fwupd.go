@@ -155,7 +155,7 @@ func (m *Manager) fwupdVersion(ctx context.Context) string {
 		if !host.HasCommand(m.h, c.Name) {
 			continue
 		}
-		c.OnHost, c.Timeout = true, 20*time.Second
+		c.OnHost, c.Safe, c.Timeout = true, true, 20*time.Second
 		if s, err := host.Output(ctx, m.h, c); err == nil {
 			return strings.TrimPrefix(s, "fwupd ")
 		}
@@ -164,8 +164,50 @@ func (m *Manager) fwupdVersion(ctx context.Context) string {
 }
 
 func (m *Manager) active(ctx context.Context, unit string) bool {
-	s, _ := host.Output(ctx, m.h, host.Cmd{Name: "systemctl", Args: []string{"is-active", unit}, OnHost: true, Timeout: 20 * time.Second})
+	s, _ := host.Output(ctx, m.h, host.Cmd{Name: "systemctl", Args: []string{"is-active", unit}, OnHost: true, Safe: true, Timeout: 20 * time.Second})
 	return s == "active"
+}
+
+// fwupdInhibiting tells whether fwupd holds a systemd inhibitor lock, such as while
+// updating BIOS, NVMe, Thunderbolt or another part of the machine. Reading the files
+// directly avoids D-Bus activation.
+func fwupdInhibiting(h host.Host) bool {
+	names, err := h.ReadDir("/run/systemd/inhibit")
+	if err != nil {
+		return false
+	}
+	for _, name := range names {
+		if strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".ref") {
+			continue
+		}
+		b, err := h.ReadFile("/run/systemd/inhibit/" + name)
+		if err != nil {
+			continue
+		}
+		var who, what, mode string
+		for l := range strings.Lines(string(b)) {
+			l = strings.TrimSpace(l)
+			if l == "" || strings.HasPrefix(l, "#") {
+				continue
+			}
+			k, v, ok := strings.Cut(l, "=")
+			if !ok {
+				continue
+			}
+			switch strings.TrimSpace(k) {
+			case "WHO":
+				who = strings.ToLower(strings.TrimSpace(v))
+			case "WHAT":
+				what = strings.ToLower(strings.TrimSpace(v))
+			case "MODE":
+				mode = strings.ToLower(strings.TrimSpace(v))
+			}
+		}
+		if strings.Contains(who, "fwupd") && (strings.Contains(what, "shutdown") || mode == "block") {
+			return true
+		}
+	}
+	return false
 }
 
 func isFwupd(u model.User) bool { return u.Kind == "process" && u.Name == "fwupd" }
@@ -188,27 +230,36 @@ func fwupdHas(h host.Host, cards []*model.GPU) string {
 // stopIt is the way out when fwupd keeps a card open for nothing.
 var stopIt = i18n.T("Si sabes que no está actualizando nada, detenlo en el host con «systemctl stop fwupd».", "If you know that it is not updating anything, stop it on the host with \"systemctl stop fwupd\".")
 
-// letGo waits until fwupd has no card of the machine open, this one or another, and tells
-// which one it still has when it gives up. seen: it was already seen with one.
+// letGo waits until fwupd has no card of the machine open, this one or another, and holds
+// no shutdown inhibitor, and tells which card it still has when it gives up ("" when it
+// was only inhibiting). seen: it was already seen busy or running.
 //
 // It must come right before stopping or restarting it, with nothing in between: systemd
 // kills it if it takes too long to end, and cutting a write of its own halfway is as bad
 // as doing it to igsc.
 func (m *Manager) letGo(e *plan.Exec, seen bool) (held string, err error) {
 	cards := pci.Discover(e.Host)
-	var since time.Time // it has had none open from then on
+	var since time.Time // it has had none open or inhibited from then on
+	loggedInhibit := false
 	err = e.Wait(m.patience, "fwupd to let go of the card", func() bool {
 		now := fwupdHas(e.Host, cards)
-		if now == "" {
+		inh := fwupdInhibiting(e.Host)
+		if now == "" && !inh {
 			if since.IsZero() {
 				since = time.Now()
 			}
 			return !seen || time.Since(since) >= m.quiet
 		}
-		if held == "" {
-			e.Log("fwupd has the card at %s open and may be updating it: waiting for it to finish", now)
+		if now != "" {
+			if held == "" {
+				e.Log("fwupd has the card at %s open and may be updating it: waiting for it to finish", now)
+			}
+			held = now
+		} else if !loggedInhibit {
+			e.Log("fwupd holds a shutdown inhibitor and may be updating firmware: waiting for it to finish")
+			loggedInhibit = true
 		}
-		held, seen, since = now, true, time.Time{}
+		seen, since = true, time.Time{}
 		return false
 	})
 	return held, err
@@ -262,6 +313,7 @@ func (m *Manager) PlanGuard(ctx context.Context, gpus []*model.GPU, block bool) 
 			Body:  i18n.T("Hoy no hay nada que pueda cambiar la FWDATA por esa vía. Queda preparado por si lo instalas; si entonces el sistema pregunta por este archivo, conserva el tuyo.", "Today nothing can change FWDATA that way. It is left ready in case you install it; if the system asks about this file then, keep yours.")})
 	}
 	b := fwupdHas(m.h, pci.Discover(m.h))
+	inh := fwupdInhibiting(m.h)
 	if installed && b != "" {
 		p.Notice(plan.Notice{Code: "fwupd-busy", Level: plan.Warn,
 			Title: i18n.T("fwupd está usando una tarjeta", "fwupd is using a card"),
@@ -270,18 +322,26 @@ func (m *Manager) PlanGuard(ctx context.Context, gpus []*model.GPU, block bool) 
 			Title: i18n.T("Mira si fwupd ha leído la lista", "Check whether fwupd has read the list"),
 			Body:  i18n.T("Si seguía usando la tarjeta, Cefiro no lo ha reiniciado; lo dice el registro de este cambio.", "If it was still using the card, Cefiro did not restart it; the log of this change says so."),
 			Fix:   i18n.T("En ese caso, cuando termine, ejecuta en el host «systemctl restart fwupd».", "In that case, when it finishes, run \"systemctl restart fwupd\" on the host.")}}
+	} else if installed && inh {
+		p.Notice(plan.Notice{Code: "fwupd-busy", Level: plan.Warn,
+			Title: i18n.T("fwupd tiene una actualización en marcha", "fwupd has an update in progress"),
+			Body:  i18n.T("Tiene un bloqueo de apagado activo y puede estar actualizando el firmware de algún dispositivo del equipo. Cefiro escribe la lista ya, pero no reinicia fwupd hasta que termine. Si tarda demasiado, no lo reinicia, y hasta que alguien lo haga sigue con la lista de antes.", "It holds a shutdown inhibitor and may be updating firmware on a device in the machine. Cefiro writes the list at once, but does not restart fwupd until it finishes. If it takes too long it is not restarted, and until someone does it goes on with the previous list.")})
+		p.AfterDo = []plan.Notice{{Code: "fwupd-restart", Level: plan.Warn,
+			Title: i18n.T("Mira si fwupd ha leído la lista", "Check whether fwupd has read the list"),
+			Body:  i18n.T("Si seguía con la actualización, Cefiro no lo ha reiniciado; lo dice el registro de este cambio.", "If the update was still in progress, Cefiro did not restart it; the log of this change says so."),
+			Fix:   i18n.T("En ese caso, cuando termine, ejecuta en el host «systemctl restart fwupd».", "In that case, when it finishes, run \"systemctl restart fwupd\" on the host.")}}
 	}
 	p.Add(plan.FileStep(i18n.T("Actualizar la lista de dispositivos que fwupd ignora", "Update the list of devices fwupd ignores"), file, next, 0o640))
 	if installed {
-		p.Add(m.reload(b != ""))
+		p.Add(m.reload(b != "" || inh))
 	}
 	p.Fingerprint = func() string { f, c := guardFile(m.h); return f + "\n" + c }
 	return p, nil
 }
 
-// reload is the step that makes fwupd read its list again. If it is busy with a card it is
-// left alone: the list is written, and it reads it whenever it starts. busy: it had a card
-// open when the plan was made.
+// reload is the step that makes fwupd read its list again. If it is busy with a card or
+// another update it is left alone: the list is written, and it reads it whenever it
+// starts. busy: it was busy when the plan was made.
 func (m *Manager) reload(busy bool) plan.Step {
 	restart := host.Cmd{Name: "systemctl", Args: []string{"try-restart", fwupdUnit}, OnHost: true}
 	s := plan.CmdStep(i18n.T("Reiniciar fwupd para que la lea, si está en marcha y no está usando una tarjeta", "Restart fwupd so that it reads it, if it is running and not using a card"), restart)
@@ -294,8 +354,13 @@ func (m *Manager) reload(busy bool) plan.Step {
 		if e.Ctx.Err() != nil {
 			return err
 		}
-		e.Warn("La lista ya está escrita, pero fwupd no se ha reiniciado: está usando la tarjeta %s y puede estar actualizándola. La leerá la próxima vez que arranque; hasta entonces sigue con la de antes. Cuando termine, reinícialo en el host con «systemctl restart fwupd».", held)
-		e.Warn("The list is written, but fwupd was not restarted: it is using the card at %s and may be updating it. It will read it the next time it starts; until then it goes on with the previous one. When it finishes, restart it on the host with \"systemctl restart fwupd\".", held)
+		if held != "" {
+			e.Warn("La lista ya está escrita, pero fwupd no se ha reiniciado: está usando la tarjeta %s y puede estar actualizándola. La leerá la próxima vez que arranque; hasta entonces sigue con la de antes. Cuando termine, reinícialo en el host con «systemctl restart fwupd».", held)
+			e.Warn("The list is written, but fwupd was not restarted: it is using the card at %s and may be updating it. It will read it the next time it starts; until then it goes on with the previous one. When it finishes, restart it on the host with \"systemctl restart fwupd\".", held)
+		} else {
+			e.Warn("La lista ya está escrita, pero fwupd no se ha reiniciado: tiene una actualización en marcha y Cefiro no lo corta a medias. La leerá la próxima vez que arranque; hasta entonces sigue con la de antes. Cuando termine, reinícialo en el host con «systemctl restart fwupd».")
+			e.Warn("The list is written, but fwupd was not restarted: it has an update in progress and Cefiro does not cut it off halfway. It will read it the next time it starts; until then it goes on with the previous one. When it finishes, restart it on the host with \"systemctl restart fwupd\".")
+		}
 		return nil
 	}
 	return s

@@ -9,7 +9,9 @@
   import Icon from './Icon.svelte'
   import Notice from './Notice.svelte'
 
-  let boot = $state(0)
+  const card = $derived(app.gpu?.bdf)
+  let pickedBoot = $state<{ card: string | undefined; n: number }>({ card: undefined, n: 0 })
+  const boot = $derived(pickedBoot.card === card ? pickedBoot.n : 0)
   let source = $state('')
   let about = $state('')
   let level = $state<'' | 'info' | 'warn'>('')
@@ -17,7 +19,6 @@
   let explain = $state(localStorage.getItem('explain') !== 'no')
   $effect(() => localStorage.setItem('explain', explain ? 'yes' : 'no'))
 
-  const card = $derived(app.gpu?.bdf)
   const logs = follow(
     () => card,
     () => boot,
@@ -26,8 +27,12 @@
   const l = $derived(logs.value)
   $effect(() => {
     void card
-    boot = 0
     about = ''
+    source = ''
+    atEnd = true
+  })
+  $effect(() => {
+    if (source && l && !l.lines.some((x) => x.source === source)) source = ''
   })
 
   const names: Record<LogLine['source'], () => string> = {
@@ -55,7 +60,7 @@
     return dayOf.format(x.last) === dayOf.format(x.t) ? t(`Hasta las ${at}`, `Until ${at}`) : t(`Hasta el ${day}`, `Until ${day}`)
   }
   const bootName = (b: LogBoot) =>
-    b.n === 0 && !b.first ? t('Desde que arrancó', 'Since it started') : b.n === 0 ? t(`Desde que arrancó, el ${short.format(b.first)}`, `Since it started, on ${short.format(b.first)}`) : b.first ? t(`Anterior: del ${short.format(b.first)} al ${short.format(b.last)}`, `Earlier: from ${short.format(b.first)} to ${short.format(b.last)}`) : t(`Arranque ${b.n}`, `Start ${b.n}`)
+    b.n === 0 ? t('Arranque actual', 'Current start') : b.first ? t(`Anterior (${short.format(b.first)})`, `Earlier (${short.format(b.first)})`) : t(`Arranque ${b.n}`, `Start ${b.n}`)
 
   function part(n: number) {
     const v = app.gpu?.vfs.find((x) => x.n === n)
@@ -146,7 +151,7 @@
 
 {#if logs.error}<Notice level="danger" title={logs.error} />{/if}
 {#if l}
-  <section class="panel stack found">
+  <section class={['panel stack found', !(stand.length || doubts.length) && 'calm']}>
     {#if stand.length || doubts.length}
       <h2>{t('Lo que conviene mirar', 'What is worth a look')}</h2>
       <ul class="rows">
@@ -183,7 +188,7 @@
   <div class="filters">
     {#if l.boots.length > 1}
       <label><span class="visually-hidden">{t('Arranque', 'Start')}</span>
-        <select class="field" bind:value={boot}>{#each l.boots as b (b.n)}<option value={b.n}>{bootName(b)}</option>{/each}</select>
+        <select class="field" value={boot} onchange={(e) => (pickedBoot = { card, n: Number(e.currentTarget.value) })}>{#each l.boots as b (b.n)}<option value={b.n}>{bootName(b)}</option>{/each}</select>
       </label>
     {:else if l.unlisted}
       <p class="small muted">{t('Todavía no se ha podido leer qué arranques anteriores hay. Se vuelve a intentar solo.', 'Which earlier starts there are could not be read yet. It is tried again by itself.')}</p>
@@ -212,7 +217,7 @@
 
   <section class="panel log" aria-label={t('Líneas', 'Lines')}>
     <div class="head">
-      <label class="check"><input type="checkbox" bind:checked={explain} /> {t('Explicar cada línea', 'Explain each line')}</label>
+      <label class="check"><input type="checkbox" bind:checked={explain} /> {t('Explicar líneas', 'Explain lines')}</label>
       <span class="row">
         {#if boot === 0}
           {#if !atEnd}<button class="btn small" onclick={toEnd}><Icon name="down" /> {t('Ir a lo último', 'Go to the latest')}</button>{:else if !unread}<span class="small muted live">{t('En directo', 'Live')}</span>{/if}
@@ -282,6 +287,9 @@
   .found {
     gap: 8px;
   }
+  .found.calm {
+    padding-block: 12px;
+  }
   .found ul {
     padding: 0;
     list-style: none;
@@ -329,11 +337,12 @@
     color: var(--ink-3);
   }
   .filters select {
-    max-width: 352px;
+    width: auto;
+    max-width: 220px;
   }
   .search {
-    flex: 1 1 160px;
-    max-width: 320px;
+    flex: 1 1 140px;
+    max-width: 240px;
   }
   .log {
     padding: 0;
@@ -497,7 +506,7 @@
     min-height: 240px;
   }
   /* With room, what it means goes beside what it says. */
-  @container page (min-width: 1160px) {
+  @container page (min-width: 960px) {
     .explain .line {
       grid-template-columns: 62px 68px minmax(0, 1.15fr) minmax(0, 1fr);
       gap: 0 16px;

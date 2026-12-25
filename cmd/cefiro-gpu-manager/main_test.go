@@ -67,3 +67,24 @@ func TestDownloadsMode(t *testing.T) {
 		}
 	}
 }
+
+func TestHealthURL(t *testing.T) {
+	for _, c := range []struct {
+		listen, tls, want string
+	}{
+		{"", "", "http://127.0.0.1:8650/api/session"},
+		{":8650", "", "http://127.0.0.1:8650/api/session"},
+		{"0.0.0.0:8650", "", "http://127.0.0.1:8650/api/session"},
+		{"[::]:8650", "", "http://[::1]:8650/api/session"},
+		{"[::]:9000", "1", "https://[::1]:9000/api/session"},
+		{"[::1]:8650", "true", "https://[::1]:8650/api/session"},
+		{"192.168.1.5:8650", "", "http://192.168.1.5:8650/api/session"},
+	} {
+		t.Setenv("CEFIRO_GPU_MANAGER_LISTEN", c.listen)
+		t.Setenv("CEFIRO_GPU_MANAGER_TLS", c.tls)
+		got, err := healthURL()
+		if err != nil || got != c.want {
+			t.Errorf("listen=%q tls=%q: got %q (%v), want %q", c.listen, c.tls, got, err, c.want)
+		}
+	}
+}

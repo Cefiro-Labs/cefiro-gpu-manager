@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { errorText, keepToken, post } from '../lib/api'
+  import { ApiError, errorText, keepToken, post } from '../lib/api'
   import { app } from '../lib/app.svelte'
   import { t } from '../lib/i18n.svelte'
   import Fins from '../ui/Fins.svelte'
@@ -9,16 +9,29 @@
   let password = $state('')
   let error = $state('')
   let busy = $state(false)
+  let wait = $state(0)
+
+  $effect(() => {
+    if (wait <= 0) return
+    const timer = setInterval(() => {
+      wait = Math.max(0, wait - 1)
+    }, 1000)
+    return () => clearInterval(timer)
+  })
 
   async function submit(e: SubmitEvent) {
     e.preventDefault()
+    if (busy || wait > 0) return
     busy = true
     error = ''
+    app.error = ''
     try {
       keepToken((await post<{ token: string }>('login', { password })).token)
       await app.start()
+      if (!app.session?.authenticated && app.error) error = app.error
     } catch (x) {
       error = errorText(x)
+      if (x instanceof ApiError && x.status === 429 && x.retryAfter > 0) wait = Math.ceil(x.retryAfter)
     } finally {
       busy = false
     }
@@ -30,26 +43,22 @@
 <main>
   <div class="band"><Fins /></div>
   <form class="stack" onsubmit={submit}>
-    <div class="titled">
-      <p class="section-tag">{t('Acceso', 'Access')}</p>
-      <h1>{t('Entra para gestionar tu tarjeta', 'Log in to manage your card')}</h1>
-      <p class="lead">{t('Firmware, particiones, arranque y monitor para Intel Arc Pro', 'Firmware, partitions, boot and monitoring for Intel Arc Pro')}</p>
-    </div>
+    <h1>{t('Iniciar sesión', 'Log in')}</h1>
     <label class="stack tight">
       <strong>{t('Contraseña', 'Password')}</strong>
       <!-- svelte-ignore a11y_autofocus -->
       <input class="field" type="password" bind:value={password} autocomplete="current-password" required autofocus />
     </label>
     {#if error}<Notice level="danger" title={error} />{/if}
-    <button class="btn primary" disabled={busy}>{t('Entrar', 'Log in')}</button>
-    <div class="help small muted">
-      <p>{t('La primera contraseña está en el registro de Cefiro:', 'The first password is in the Cefiro log:')}</p>
+    <button class="btn primary" disabled={busy || wait > 0}>{wait > 0 ? t(`Espera ${wait} s`, `Wait ${wait} s`) : t('Entrar', 'Log in')}</button>
+    <details class="help small muted">
+      <summary>{t('¿Dónde está la primera contraseña?', 'Where is the first password?')}</summary>
       <ul>
-        <li>{t('Con Docker:', 'With Docker:')} <code>docker logs cefiro-gpu-manager</code></li>
-        <li>{t('Como servicio del sistema:', 'As a system service:')} <code>journalctl -u cefiro-gpu-manager</code></li>
-        <li>{t('En TrueNAS o Unraid: el registro del contenedor, en su web', 'On TrueNAS or Unraid: the container log, on its web page')}</li>
+        <li>{t('Docker:', 'Docker:')} <code>docker logs cefiro-gpu-manager</code></li>
+        <li>{t('Servicio:', 'Service:')} <code>journalctl -u cefiro-gpu-manager</code></li>
+        <li>{t('TrueNAS / Unraid: registro del contenedor en su web', 'TrueNAS / Unraid: container log on its web page')}</li>
       </ul>
-    </div>
+    </details>
   </form>
 </main>
 
@@ -82,24 +91,19 @@
     width: min(424px, 100%);
     gap: 24px;
   }
-  .titled {
-    gap: 8px;
-  }
-  h1 {
-    letter-spacing: -0.8px;
-  }
   .field,
   .btn {
     min-height: 46px;
   }
   .help {
-    padding-top: 20px;
+    padding-top: 16px;
     border-top: 1px solid var(--line);
   }
   ul {
     display: grid;
     gap: 4px;
     margin-top: 8px;
+    padding-left: 28px;
   }
   code {
     white-space: nowrap;

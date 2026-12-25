@@ -39,6 +39,7 @@ class App {
   cards = $derived(JSON.stringify((this.state?.gpus ?? []).map((g) => [g.bdf, g.driver, g.mei, g.survivability, g.totalVfs, g.hwTotalVfs, g.vfWindow])))
 
   #events: EventSource | null = null
+  #retry: ReturnType<typeof setTimeout> | null = null
   /** The last error that came from having no connection: it goes away with the next answer. */
   #unreachable = ''
   #asked = 0
@@ -76,7 +77,23 @@ class App {
     return this.#applied[`${kind} ${bdf}`] ?? 0
   }
 
+  #clearRetry() {
+    if (this.#retry !== null) {
+      clearTimeout(this.#retry)
+      this.#retry = null
+    }
+  }
+
+  #scheduleStart(ms: number) {
+    this.#clearRetry()
+    this.#retry = setTimeout(() => {
+      this.#retry = null
+      void this.start()
+    }, ms)
+  }
+
   async start() {
+    this.#clearRetry()
     try {
       const s = await get<Session>('session')
       // With the cookie but without the token everything would fail on applying. The demo has neither.
@@ -92,7 +109,7 @@ class App {
       this.#listen()
     } catch (e) {
       this.fail(e)
-      setTimeout(() => this.start(), 4000)
+      this.#scheduleStart(4000)
     }
   }
 
@@ -112,9 +129,15 @@ class App {
 
   /** Back to the login page. */
   #leave() {
+    this.#clearRetry()
     keepToken()
     this.#events?.close()
     this.#events = null
+    this.plan = null
+    this.openJob = ''
+    this.untold = []
+    this.state = null
+    this.error = ''
     this.session = { authenticated: false }
   }
 
@@ -131,7 +154,7 @@ class App {
       this.online = false
       if (s.readyState !== EventSource.CLOSED) return
       // The server refused: either the session ended or it is restarting.
-      setTimeout(() => this.start(), 3000)
+      this.#scheduleStart(3000)
     }
     s.addEventListener('state', () => this.reload().catch((e) => this.fail(e)))
     s.addEventListener('downloads', () => this.looked++)
@@ -198,6 +221,7 @@ class App {
 
   /** Asks the server what a change would do, and shows it for review. */
   async propose(r: PlanRequest) {
+    if (this.planning) return
     this.from = document.activeElement
     this.planning = true
     this.error = ''
@@ -221,7 +245,7 @@ class App {
     if (!p) return
     const j = await post<Job>(`plans/${p.id}/apply`, { acks, phrase })
     if (!this.jobs[j.id]) this.jobs = { ...this.jobs, [j.id]: j }
-    this.plan = null
+    if (this.plan?.id === p.id) this.plan = null
     this.openJob = j.id
   }
 
@@ -293,7 +317,11 @@ export function resource<T>(path: () => string | null) {
   async function load() {
     const p = path()
     const mine = ++turn
-    if (p !== last) value = null // it is about another card
+    if (p !== last) {
+      value = null // it is about another card
+      error = ''
+      cut = false
+    }
     last = p
     if (!p) {
       loading = false
@@ -319,6 +347,9 @@ export function resource<T>(path: () => string | null) {
     void app.cards
     void path()
     void load()
+    return () => {
+      turn++
+    }
   })
   // A short cut may leave the event stream open, and then nobody tells that it is over.
   $effect(() => in5s(cut && !loading, load))

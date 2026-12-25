@@ -107,21 +107,27 @@ func (r *Reader) Read(ctx context.Context, g *model.GPU, boot int, rev string) *
 	// What is read is for whoever asks next too: it goes on if this one leaves. Every
 	// command has its own time limit.
 	ctx = context.WithoutCancel(ctx)
-	r.mu.Lock()
-	defer r.mu.Unlock()
 	now := time.Now()
 	start := booted(r.h)
+
+	r.mu.Lock()
 	if d := start - r.start; d > 2000 || d < -2000 { // it is another boot, and they are counted from it
 		r.boots, r.list, r.next = map[int]*feed{}, nil, time.Time{}
 	}
 	r.start = start
+	needList := now.After(r.next)
+	patience := cmp.Or(r.patience, 4*time.Second)
+	r.mu.Unlock()
+
+	if needList {
+		r.readList(ctx, patience)
+	}
+
+	r.mu.Lock()
 	for n, f := range r.boots {
 		if n != 0 && n != boot && now.Sub(f.asked) > keep {
 			delete(r.boots, n)
 		}
-	}
-	if now.After(r.next) {
-		r.readList(ctx)
 	}
 	f := r.boots[boot]
 	if f == nil {
@@ -131,21 +137,30 @@ func (r *Reader) Read(ctx context.Context, g *model.GPU, boot int, rev string) *
 		r.boots[boot] = f
 	}
 	f.asked = now
-	if f.read.IsZero() || !f.over() && now.Sub(f.read) > fresh {
-		f.from, f.to = r.period(boot)
+	from, to := r.period(boot)
+	boots := slices.Clone(r.list)
+	unlisted := r.unlisted
+	r.mu.Unlock()
+
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.read.IsZero() || !f.over() && time.Since(f.read) > fresh {
+		f.from, f.to = from, to
 		f.refresh(ctx)
 	}
-	return r.answer(g, f, rev)
+	return r.answer(g, f, rev, from, to, boots, unlisted)
 }
 
 // readList asks which boots the journal keeps. What was known stays if it cannot be read.
-func (r *Reader) readList(ctx context.Context) {
-	r.patience = cmp.Or(r.patience, 4*time.Second)
-	l, err := readBoots(ctx, r.h, r.patience)
+func (r *Reader) readList(ctx context.Context, patience time.Duration) {
+	l, err := readBoots(ctx, r.h, patience)
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	if len(l) > 0 || r.list == nil {
 		r.list = l
 	}
 	r.unlisted = err != nil && len(r.list) == 0
+	r.patience = patience
 	r.next = time.Now().Add(time.Minute)
 	if errors.Is(err, context.DeadlineExceeded) {
 		r.patience, r.next = longer(r.patience), time.Now().Add(2*r.patience)
@@ -177,11 +192,10 @@ func (r *Reader) period(boot int) (from, to int64) {
 }
 
 // done is what Cefiro did to a card in a boot.
-func (r *Reader) done(g *model.GPU, boot int) []Own {
+func (r *Reader) done(g *model.GPU, from, to int64) []Own {
 	if r.own == nil {
 		return nil
 	}
-	from, to := r.period(boot)
 	var out []Own
 	for _, o := range r.own() {
 		if t := o.T.UnixMilli(); t >= from && t < to && (o.GPU == "" || o.GPU == g.BDF) {
@@ -192,10 +206,10 @@ func (r *Reader) done(g *model.GPU, boot int) []Own {
 }
 
 // answer makes up what a card's owner sees out of all that was read.
-func (r *Reader) answer(g *model.GPU, f *feed, rev string) *model.Logs {
-	who, own := about(r.h, g, f.boot), r.done(g, f.boot)
-	out := &model.Logs{Lines: []model.LogLine{}, Means: map[string]model.LogMeaning{}, Sources: f.sources(), Boots: r.list, Whole: f.complete(), More: f.unfinished(), Over: f.over()}
-	out.Unlisted = r.unlisted && f.journal // without a journal there is no list to miss
+func (r *Reader) answer(g *model.GPU, f *feed, rev string, from, to int64, boots []model.LogBoot, unlisted bool) *model.Logs {
+	who, own := about(r.h, g, f.boot), r.done(g, from, to)
+	out := &model.Logs{Lines: []model.LogLine{}, Means: map[string]model.LogMeaning{}, Sources: f.sources(), Boots: boots, Whole: f.complete(), More: f.unfinished(), Over: f.over()}
+	out.Unlisted = unlisted && f.journal // without a journal there is no list to miss
 	sum := fnv.New64a()
 	fmt.Fprint(sum, f.boot, f.turn, *who, own, out.Sources, len(out.Boots), out.Unlisted, out.Whole, out.More, out.Over)
 	out.Rev = strconv.FormatUint(sum.Sum64(), 36)
@@ -364,9 +378,9 @@ func gather(all []model.LogLine) []model.LogLine {
 			continue
 		}
 		key := l.Source + strconv.Itoa(l.VF) + alike(l.Text)
-		if n := len(out) - 1; n >= 0 && key == last && l.Means == out[n].Means && l.Level == out[n].Level && l.T-max(out[n].T, out[n].Last) < silence {
+		if n := len(out) - 1; n >= 0 && key == last && l.Means == out[n].Means && l.Level == out[n].Level && l.T >= out[n].T && l.T-max(out[n].T, out[n].Last) < silence {
 			out[n].Count = max(out[n].Count, 1) + max(l.Count, 1)
-			out[n].Last = max(l.T, l.Last)
+			out[n].Last = max(out[n].Last, l.T, l.Last)
 			continue
 		}
 		out = append(out, l)

@@ -1,12 +1,14 @@
 package plan
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -67,13 +69,14 @@ type Engine struct {
 	host     host.Host
 	auditLog string
 
-	mu      sync.Mutex
-	plans   map[string]*Plan
-	jobs    []*Job
-	running *Job
-	idle    chan struct{} // closed while no job runs
-	cancel  context.CancelFunc
-	notify  func()
+	mu       sync.Mutex
+	stopping bool
+	plans    map[string]*Plan
+	jobs     []*Job
+	running  *Job
+	idle     chan struct{} // closed while no job runs
+	cancel   context.CancelFunc
+	notify   func()
 }
 
 // NewEngine builds an engine. auditLog may be empty. notify is called after
@@ -124,19 +127,30 @@ type Approval struct {
 
 // Errors of Apply.
 var (
-	ErrUnknown = i18n.Err("Este plan ya no existe o ha caducado. Vuelve a generarlo.", "This plan no longer exists or has expired. Create it again.")
-	ErrBlocked = i18n.Err("Hay requisitos sin cumplir, así que no se puede aplicar.", "Some requirements are not met, so it cannot be applied.")
-	ErrBusy    = i18n.Err("Ya hay otro cambio en marcha. Espera a que termine.", "Another change is already running. Wait for it to finish.")
-	ErrStale   = i18n.Err("El estado de la tarjeta ha cambiado desde que se calculó el plan. Vuelve a generarlo.", "The state of the card has changed since the plan was made. Create it again.")
-	ErrAck     = i18n.Err("Falta confirmar alguna de las advertencias.", "Some warnings have not been confirmed yet.")
-	ErrPhrase  = i18n.Err("La frase de confirmación no coincide.", "The confirmation phrase does not match.")
-	ErrLocked  = i18n.Err("Cefiro está en modo de solo lectura.", "Cefiro is in read-only mode.")
+	ErrUnknown  = i18n.Err("Este plan ya no existe o ha caducado. Vuelve a generarlo.", "This plan no longer exists or has expired. Create it again.")
+	ErrBlocked  = i18n.Err("Hay requisitos sin cumplir, así que no se puede aplicar.", "Some requirements are not met, so it cannot be applied.")
+	ErrBusy     = i18n.Err("Ya hay otro cambio en marcha. Espera a que termine.", "Another change is already running. Wait for it to finish.")
+	ErrStale    = i18n.Err("El estado de la tarjeta ha cambiado desde que se calculó el plan. Vuelve a generarlo.", "The state of the card has changed since the plan was made. Create it again.")
+	ErrAck      = i18n.Err("Falta confirmar alguna de las advertencias.", "Some warnings have not been confirmed yet.")
+	ErrPhrase   = i18n.Err("La frase de confirmación no coincide.", "The confirmation phrase does not match.")
+	ErrLocked   = i18n.Err("Cefiro está en modo de solo lectura.", "Cefiro is in read-only mode.")
+	ErrStopping = i18n.Err("Cefiro se está deteniendo.", "Cefiro is stopping.")
 )
+
+// Stop refuses new jobs while the app is shutting down.
+func (g *Engine) Stop() {
+	g.mu.Lock()
+	g.stopping = true
+	g.mu.Unlock()
+}
 
 // Apply validates the approval and starts the job.
 func (g *Engine) Apply(id string, a Approval) (*Job, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	if g.stopping {
+		return nil, ErrStopping
+	}
 	p := g.plans[id]
 	if p == nil || time.Now().After(p.Expires) {
 		return nil, ErrUnknown
@@ -297,16 +311,86 @@ func (g *Engine) edit(f func()) {
 	g.notify()
 }
 
+const (
+	auditMaxBytes = 4 << 20
+	auditKeep     = 100
+)
+
+var auditMu sync.Mutex
+
 func (g *Engine) audit(j *Job) {
 	if g.auditLog == "" {
 		return
 	}
+	auditMu.Lock()
+	defer auditMu.Unlock()
 	f, err := os.OpenFile(g.auditLog, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return
 	}
-	defer f.Close()
 	_ = json.NewEncoder(f).Encode(j)
+	info, statErr := f.Stat()
+	_ = f.Close()
+	if statErr == nil && info.Size() > auditMaxBytes {
+		compactAudit(g.auditLog, auditKeep)
+	}
+}
+
+// compactAudit rewrites path atomically with only the newest keep valid entries.
+func compactAudit(path string, keep int) {
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	var lines [][]byte
+	r := bufio.NewReader(f)
+	for {
+		l, err := r.ReadBytes('\n')
+		if len(l) > 1 && json.Valid(l) {
+			if l[len(l)-1] != '\n' {
+				l = append(l, '\n')
+			}
+			lines = append(lines, l)
+		}
+		if err != nil {
+			break
+		}
+	}
+	_ = f.Close()
+	if len(lines) > keep {
+		lines = lines[len(lines)-keep:]
+	}
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return
+	}
+	for _, l := range lines {
+		if _, err := tmp.Write(l); err != nil {
+			_ = tmp.Close()
+			return
+		}
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		return
+	}
+	if err := os.Rename(name, path); err != nil {
+		return
+	}
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
 }
 
 // Cancel stops the running job after its current step, unless that step cannot

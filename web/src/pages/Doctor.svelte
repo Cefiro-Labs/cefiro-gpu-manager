@@ -72,8 +72,8 @@
           </div>
           <div class="stack tight inner">
             {#if said}<p>{said}</p>{/if}
-            {#if tx(c.fix)}<p><strong>{t('Qué hacer:', 'What to do:')}</strong> {tx(c.fix)}</p>{/if}
-            {#if c.page}<p>{@render link(c)}</p>{/if}
+            {#if tx(c.fix)}<p><strong>{t('Qué hacer:', 'What to do:')}</strong> {tx(c.fix)}{#if c.page}{' '}{@render link(c)}{/if}</p>
+            {:else if c.page}<p>{@render link(c)}</p>{/if}
             <!-- What to do often speaks of the lines below. -->
             {#if c.evidence}<details class="small" open={!x.said}><summary class="data">{t('Datos técnicos', 'Technical data')}</summary><pre>{c.evidence}</pre></details>{/if}
           </div>
@@ -96,12 +96,11 @@
 <Page icon="doctor" title={t('Diagnóstico', 'Diagnostics')} help={t('Busca los problemas conocidos de estas tarjetas en Linux y te dice cómo resolverlos.', 'It looks for the known problems of these cards on Linux and tells you how to solve them.')}>
   {#snippet actions()}
     <button class="btn small" disabled={checks.loading} onclick={() => checks.reload()}><Icon name="refresh" /> {checks.loading ? t('Comprobando…', 'Checking…') : t('Comprobar otra vez', 'Check again')}</button>
-    <a class="btn small" href="/api/bundle" download><Icon name="down" /> {t('Informe para pedir ayuda', 'Report to ask for help')}</a>
+    <span class="row report-btn">
+      <a class="btn small" href="/api/bundle" download><Icon name="down" /> {t('Informe para pedir ayuda', 'Report to ask for help')}</a>
+      <Help about={t('Informe para pedir ayuda', 'Report to ask for help')} text={t('Es un .zip sin nombre del equipo, direcciones, números de serie ni nombres de tus máquinas. Revísalo antes de publicarlo.', 'It is a .zip without host name, addresses, serial numbers or the names of your machines. Look through it before posting it.')} />
+    </span>
   {/snippet}
-  <div class="helped report">
-    <p class="small muted">{t('Revisa el informe antes de publicarlo', 'Look through the report before posting it')}</p>
-    <Help about={t('Informe para pedir ayuda', 'Report to ask for help')} text={t('Es un .zip sin nombre del equipo, direcciones, números de serie ni nombres de tus máquinas.', 'It is a .zip without host name, addresses, serial numbers or the names of your machines.')} />
-  </div>
   {#if checks.error}<Notice level="danger" title={checks.error} />{/if}
   {#each groups as g (g.status)}
     {#if g.list.length && g.status !== 'ok'}
@@ -124,9 +123,9 @@
 </Page>
 
 <style>
-  /* Under its button. */
-  .report {
-    justify-content: end;
+  .report-btn {
+    flex-wrap: nowrap;
+    gap: 6px;
   }
   h2 {
     margin-bottom: 16px;
@@ -181,11 +180,6 @@
   pre {
     margin-top: 8px;
     max-height: 240px;
-  }
-  @container page (max-width: 760px) {
-    .report {
-      justify-content: start;
-    }
   }
   @media (max-width: 640px) {
     summary:not(.data),

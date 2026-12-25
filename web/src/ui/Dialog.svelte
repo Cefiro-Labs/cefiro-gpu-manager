@@ -13,8 +13,13 @@
     const from = at && at !== document.body && !at.closest('dialog') ? at : app.from
     el.showModal()
     return () => {
-      if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true })
-      app.from = null
+      if (el.open) el.close()
+      queueMicrotask(() => {
+        if (!app.plan && !app.openJob) {
+          if (from instanceof HTMLElement && from.isConnected) from.focus({ preventScroll: true })
+          app.from = null
+        }
+      })
     }
   })
 </script>

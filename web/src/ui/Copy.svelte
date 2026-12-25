@@ -4,6 +4,11 @@
   let { text }: { text: string } = $props()
   let done = $state(false)
   let code = $state<HTMLElement>()
+  let timer: ReturnType<typeof setTimeout> | null = null
+
+  $effect(() => () => {
+    if (timer !== null) clearTimeout(timer)
+  })
 
   async function copy() {
     try {
@@ -20,7 +25,11 @@
       s?.removeAllRanges()
     }
     done = true
-    setTimeout(() => (done = false), 2000)
+    if (timer !== null) clearTimeout(timer)
+    timer = setTimeout(() => {
+      done = false
+      timer = null
+    }, 2000)
   }
 </script>
 

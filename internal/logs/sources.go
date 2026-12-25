@@ -69,6 +69,7 @@ var private = regexp.MustCompile(`(?i)password|contraseña`)
 
 // feed is what has been read of a boot.
 type feed struct {
+	mu       sync.Mutex
 	h        host.Host
 	boot     int
 	from, to int64 // the period, in ms, when it is known
@@ -174,7 +175,7 @@ func (f *feed) readKernel(ctx context.Context) (changed bool) {
 	if f.kernelFrom != "dmesg" {
 		// A search is quicker, but it does not say how far it has looked. So it is only for
 		// the first time, and after that all that is new is read.
-		search := f.kernel.end == unasked
+		search := f.kernel.cursor == "" && f.kernel.end != refused
 		if search {
 			changed = f.kernel.next(ctx, f.h, f.boot, []string{"-k", "--case-sensitive=yes", "-g", relevant}, want)
 		}
@@ -182,7 +183,7 @@ func (f *feed) readKernel(ctx context.Context) (changed bool) {
 			changed = f.kernel.next(ctx, f.h, f.boot, []string{"-k"}, want) || changed
 		}
 		f.kernelFrom = "journalctl"
-		if f.boot != 0 || f.kernel.end == unfinished || len(f.kernel.lines) > 0 {
+		if f.boot != 0 || f.kernel.end != refused {
 			return changed
 		}
 	}
@@ -327,10 +328,10 @@ const together = 10_000
 // joins counts another line as this one again, if it says the same less than so many ms later.
 // Whether the texts are alike has been seen already.
 func (l *line) joins(o line, within int64) bool {
-	if l.means != o.means || l.prio != o.prio || l.source != o.source || l.dev != o.dev || o.t-l.t >= within {
+	if l.means != o.means || l.prio != o.prio || l.source != o.source || l.dev != o.dev || o.t < l.t || o.t-l.t >= within {
 		return false
 	}
-	l.count, l.last = max(l.count, 1)+max(o.count, 1), max(o.t, o.last)
+	l.count, l.last = max(l.count, 1)+max(o.count, 1), max(l.last, o.t, o.last)
 	return true
 }
 
@@ -432,7 +433,11 @@ func (f *feed) guestLog(ctx context.Context, p string) (text string, whole bool)
 			if !back && !all && size < farEnd {
 				continue
 			}
-			text = r.Stdout + text
+			if text != "" && r.Stdout != "" && !strings.HasSuffix(r.Stdout, "\n") {
+				text = r.Stdout + "\n" + text
+			} else {
+				text = r.Stdout + text
+			}
 			if back || !all {
 				return text, back
 			}
@@ -483,6 +488,14 @@ func (f *feed) readGuests(ctx context.Context) (changed bool) {
 		}
 		all = append(all, s.lines...)
 		missed = missed || s.forgot || !whole
+		if len(all) >= 2*kept {
+			all = trim(all, kept, func(l *line) int { return weigh(l.level(), l.means != nil) })
+			missed = true
+		}
+	}
+	if len(all) > kept {
+		all = trim(all, kept, func(l *line) int { return weigh(l.level(), l.means != nil) })
+		missed = true
 	}
 	if missed == f.guestsMissed && slices.Equal(all, f.guests) {
 		return false

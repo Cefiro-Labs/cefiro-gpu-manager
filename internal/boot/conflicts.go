@@ -207,16 +207,33 @@ func (m *machine) modprobeConflicts(g *model.GPU) []conflict {
 					"Makes vfio-pci load before xe. On its own it reserves nothing: it is part of a recipe to hand the whole card to a VM.")
 			case f[0] == "options" && module == "xe":
 				var kept []string
+				var blockedProbe, noVFs bool
 				for _, o := range f[2:] {
 					switch k, vals := token(o); {
 					case k == "force_probe" && blocks(vals, g):
-						c.makes, c.Explain = model.ModeNone, explainForceProbe(g)
+						blockedProbe = true
+						var rest []string
+						for _, v := range vals {
+							if v != "!"+g.Device && v != "!*" {
+								rest = append(rest, v)
+							}
+						}
+						if len(rest) > 0 {
+							kept = append(kept, "force_probe="+strings.Join(rest, ","))
+						}
 					case k == "max_vfs" && slices.Equal(vals, []string{"0"}):
-						c.breaks = []model.Mode{model.ModeSRIOV}
-						c.Explain = explainMaxVFs
+						noVFs = true
 					default:
 						kept = append(kept, o)
 					}
+				}
+				switch {
+				case blockedProbe:
+					c.makes, c.Explain = model.ModeNone, explainForceProbe(g)
+					// hostModes already covers ModeSRIOV when noVFs is also set on this line.
+				case noVFs:
+					c.breaks = []model.Mode{model.ModeSRIOV}
+					c.Explain = explainMaxVFs
 				}
 				if len(kept) > 0 {
 					c.patch = aside(l, strings.Join(append(f[:2:2], kept...), " "))
@@ -388,8 +405,34 @@ func (m *machine) ruleConflicts(g *model.GPU) []conflict {
 	rules = append(rules, host.Glob(m.h, "/etc/sysfs.d", "*.conf")...)
 	var out []conflict
 	for _, p := range slices.Concat(rules, shell, cron) {
+		isUdev := strings.HasSuffix(p, ".rules")
 		before := ""
-		for l := range strings.Lines(text(m.h, p)) {
+		var lines []string
+		if isUdev {
+			var cur strings.Builder
+			for raw := range strings.Lines(text(m.h, p)) {
+				t := strings.TrimSpace(raw)
+				if cur.Len() == 0 && (t == "" || t[0] == '#') {
+					continue
+				}
+				if strings.HasSuffix(t, "\\") {
+					cur.WriteString(strings.TrimSuffix(t, "\\"))
+					cur.WriteByte(' ')
+					continue
+				}
+				cur.WriteString(t)
+				lines = append(lines, cur.String())
+				cur.Reset()
+			}
+			if cur.Len() > 0 {
+				lines = append(lines, strings.TrimSpace(cur.String()))
+			}
+		} else {
+			for raw := range strings.Lines(text(m.h, p)) {
+				lines = append(lines, raw)
+			}
+		}
+		for _, l := range lines {
 			l = strings.TrimSpace(l)
 			goesOn := strings.HasSuffix(before, "\\") || strings.HasSuffix(l, "\\")
 			if before = l; l == "" || l[0] == '#' {
@@ -402,6 +445,10 @@ func (m *machine) ruleConflicts(g *model.GPU) []conflict {
 			}
 			wrote := writes(l)
 			c := conflict{Conflict: model.Conflict{File: p, Line: l}, patch: aside(l, "")}
+			if isUdev && !strings.Contains(text(m.h, p), l) {
+				// Joined from multiple backslash-continued lines: leave for the user to edit cleanly.
+				c.patch, c.hand = nil, byHand(p)
+			}
 			if slices.Contains(shell, p) {
 				c.patch = aside(l, ":") // a block left without commands is a syntax error
 				if goesOn || shellBlock.MatchString(l) {
