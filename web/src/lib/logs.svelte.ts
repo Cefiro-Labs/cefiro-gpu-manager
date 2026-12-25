@@ -9,12 +9,13 @@ export function follow(card: () => string | undefined, boot: () => number, every
     const bdf = card()
     const n = boot()
     const wait = every()
+    value = null
+    error = ''
     if (!bdf) return
     let dead = false
     let timer = 0
     let rev = ''
     let over = false
-    value = null
     const read = async () => {
       try {
         const l = await get<Logs>(`gpus/${bdf}/logs?boot=${n}&rev=${encodeURIComponent(rev)}`)

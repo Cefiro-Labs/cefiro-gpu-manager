@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { app, resource } from '../lib/app.svelte'
   import { gb, modeName } from '../lib/format'
   import { t, tx } from '../lib/i18n.svelte'
@@ -53,32 +54,32 @@
   const modes = $derived<Option[]>([
     {
       mode: 'sriov',
-      for: t('Varias máquinas a la vez, o una sin monitores', 'Several machines at once, or one without monitors'),
+      for: t('Varias VM a la vez, o una sin monitor', 'Several VMs at once, or one without a monitor'),
       yes: [t('Cada VM recibe su parte de memoria y de GPU', 'Each VM gets its share of memory and GPU'), t('El host la sigue midiendo y actualizando', 'The host keeps measuring and updating it')],
-      no: [t('Los monitores conectados a la tarjeta solo los usa el host', 'Monitors plugged into the card only work for the host')],
-      does: t('Se queda en el host con su driver, xe', 'It stays on the host with its driver, xe'),
+      no: [t('Los monitores conectados solo los usa el host', 'Connected monitors only work for the host')],
+      does: t('Driver xe en el host, con particiones', 'xe driver on the host, with partitions'),
     },
     {
       mode: 'vfio',
-      for: t('Una máquina de juegos o de escritorio, con sus monitores', 'A gaming or desktop machine, with its monitors'),
+      for: t('Una VM de juegos o escritorio, con monitores', 'A gaming or desktop VM, with monitors'),
       yes: [t('La VM la usa como si estuviera instalada en ella', 'The VM uses it as if it were installed inside'), t('Funcionan sus salidas de vídeo y audio', 'Its video and audio outputs work')],
-      no: [t('El host se queda sin ella: ni medidas ni firmware', 'The host goes without it: no readings, no firmware'), t('Solo una VM a la vez', 'Only one VM at a time')],
-      does: t('Queda apartada para la VM desde el encendido, con vfio-pci', 'It is set apart for the VM from power-on, with vfio-pci'),
+      no: [t('El host se queda sin ella (sin medidas ni firmware)', 'The host goes without it (no readings or firmware)'), t('Solo una VM a la vez', 'Only one VM at a time')],
+      does: t('Reservada para la VM con vfio-pci', 'Set apart for the VM with vfio-pci'),
     },
     {
       mode: 'xe',
-      for: t('El propio host y sus contenedores: vídeo, IA, escritorio', 'The host itself and its containers: video, AI, desktop'),
+      for: t('El host y sus contenedores (vídeo, IA, escritorio)', 'The host and its containers (video, AI, desktop)'),
       yes: [t('Los contenedores la comparten sin repartirla', 'Containers share it without splitting it'), t('Se puede medir y actualizar el firmware', 'It can be measured and its firmware updated')],
       no: [t('Las VM no la ven', 'VMs cannot see it')],
       help: t('Así arranca una tarjeta recién puesta.', 'This is how a newly installed card starts.'),
-      does: t('Arranca con su driver, xe, sin particiones', 'It starts with its driver, xe, and no partitions'),
+      does: t('Driver xe en el host, sin particiones', 'xe driver on the host, no partitions'),
     },
     {
       mode: 'none',
-      for: t('Saber si un fallo viene de la tarjeta, sin sacarla del equipo', 'Finding out whether a fault comes from the card, without taking it out'),
+      for: t('Sin driver al arrancar, para descartar fallos', 'No driver at boot, to rule out faults'),
       yes: [t('Ningún driver la toca al arrancar', 'No driver touches it at boot')],
       no: [t('No la puede usar nadie', 'Nobody can use it')],
-      does: t('Ninguno toma la tarjeta', 'None takes the card'),
+      does: t('Sin driver', 'No driver'),
     },
   ])
   const now = $derived(modes.find((m) => m.mode === mode))
@@ -97,6 +98,15 @@
   $effect(() => {
     void app.applied('boot.params')
     params = {}
+  })
+  $effect(() => {
+    const list = boot?.params
+    if (!list) return
+    untrack(() => {
+      for (const p of list) {
+        if (p.param in params && params[p.param] === p.configured) delete params[p.param]
+      }
+    })
   })
   /** The filled button is the one of what has been chosen last. */
   const onlyOptions = $derived(byHand && Object.keys(params).length > 0 && (!card || mode === card.next))
@@ -171,7 +181,7 @@
     <div class="choices" role="radiogroup" aria-label={t('Para qué es la tarjeta', 'What the card is for')}>
       {#each modes as o (o.mode)}
         {const p = $derived(card.profiles.find((x) => x.mode === o.mode))}
-        <Choice group="mode" value={o.mode} title={modeName(o.mode)} lead={o.for} help={o.help} yes={o.yes} no={o.no} on={mode === o.mode} off={p?.blocked} disabled={p?.blocked && card.next !== o.mode} onpick={() => (picked = o.mode)}>
+        <Choice group="mode" value={o.mode} title={modeName(o.mode)} lead={o.for} help={o.help} yes={o.yes} no={o.no} on={mode === o.mode} off={p?.blocked} disabled={p?.blocked && card.next !== o.mode} onpick={() => { if (picked !== o.mode) { picked = o.mode; own = {} } }}>
           {#snippet pills()}
             {#if card.now === o.mode}<Pill tone="accent">{t('Ahora', 'Now')}</Pill>{/if}
             {#if card.next === o.mode && card.now !== card.next}<Pill tone="warn">{t('Tras reiniciar', 'After a reboot')}</Pill>{/if}
@@ -212,10 +222,7 @@
         {#if mode === 'xe' && g.renderPath}
           <li>
             <span class="what"><Icon name="target" />{t('Para un contenedor', 'For a container')} <Help about={t('Para un contenedor', 'For a container')} text={t(`Esta ruta no cambia al reiniciar, y ${g.render.split('/').pop()} sí puede cambiar.`, `This path does not change after a reboot, and ${g.render.split('/').pop()} may.`)} /></span>
-            <div class="stack tight">
-              <p>{t('Dale esta ruta:', 'Give it this path:')}</p>
-              <Copy text={g.renderPath} />
-            </div>
+            <Copy text={g.renderPath} />
           </li>
         {/if}
         {#if options.length}

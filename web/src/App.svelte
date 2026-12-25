@@ -152,8 +152,9 @@
         {/if}
         {#if app.running}
           {const j = $derived(app.running)}
+          {const steps = $derived(j.steps ?? [])}
           <button class="btn running" onclick={() => (app.openJob = j.id)}>
-            <span>{tx(j.title)}</span><span class="num muted">{num(((j.steps ?? []).filter((s) => s.status === 'done').length / Math.max(1, (j.steps ?? []).length)) * 100)} %</span>
+            <span>{tx(j.title)}</span><span class="num muted">{num((steps.reduce((a, s) => a + (s.status === 'done' ? 1 : s.status === 'running' ? s.progress || 0 : 0), 0) / Math.max(1, steps.length)) * 100)} %</span>
           </button>
         {/if}
       </div>

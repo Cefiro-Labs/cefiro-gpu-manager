@@ -13,7 +13,7 @@
   import Pill from '../ui/Pill.svelte'
 
   const all = resource<Downloads>(() => (void app.looked, 'downloads'))
-  const sources = resource<Source[]>(() => 'firmware/sources')
+  const sources = resource<Source[]>(() => (void app.looked, 'firmware/sources'))
   const d = $derived(all.value)
   const intel = $derived(d?.looks.find((l) => l.id === 'intel'))
   const whole = $derived((d?.vms ?? []).filter((v) => v.whole))
@@ -27,12 +27,14 @@
   /** A VM cannot reach this machine by the name that only means "here". */
   const here = $derived(['localhost', '127.0.0.1', '[::1]'].includes(location.hostname))
 
-  async function act(f: () => Promise<unknown>) {
+  async function act(f: () => Promise<unknown>): Promise<boolean> {
     try {
       await f()
       await all.reload()
+      return true
     } catch (e) {
       app.fail(e)
+      return false
     }
   }
   const set = (v: { downloads?: DownloadMode; intelNews?: boolean }) => act(() => api('PUT', 'config/settings', v))
@@ -90,7 +92,7 @@
     </div>
     <div class="row">
       {#if x.have}
-        {#if !x.link}<button class="btn small" onclick={() => share(x, true)}>{t('Crear un enlace para la VM', 'Create a link for the VM')}</button>{/if}
+        {#if !x.link}<button class="btn small" onclick={() => share(x, true)}>{t('Enlace para la VM', 'Link for the VM')}</button>{/if}
         <button class="btn quiet small" onclick={() => drop(x)} aria-label={t(`Borrar el driver ${x.name}`, `Delete the driver ${x.name}`)}><Icon name="trash" /></button>
       {:else if !d?.missing.some((m) => m.id === x.id)}{@render get('driver.fetch', x.id, x.bytes)}{/if}
     </div>
@@ -100,6 +102,7 @@
 <Page icon="downloads" title={t('Descargas', 'Downloads')} help={t('Cefiro busca firmware y drivers para tus tarjetas y los deja preparados. No instala nada ni escribe en las tarjetas: eso lo decides tú después.', 'Cefiro looks for firmware and drivers for your cards and leaves them ready. It installs nothing and writes nothing to the cards: you decide that later.')}>
   {#if all.error}<Notice level="danger" title={all.error} />{/if}
   {#if d}
+    <div class="top-grid">
     <section class="panel stack">
       <div class="row between">
         <div class="helped">
@@ -120,7 +123,7 @@
           <li class="look"><span>{t('Firmware', 'Firmware')} <span class="small muted">LVFS</span></span>{#if d.looks[0]}{@render look(d.looks[0])}{/if}</li>
           <li class="look">
             <span class="helped">
-              <label class="tick"><input type="checkbox" checked={intel?.on} onchange={(e) => set({ intelNews: e.currentTarget.checked })} /> {t('Drivers de Intel', 'Intel drivers')}</label>
+              <label class="tick"><input type="checkbox" checked={intel?.on} onchange={async (e) => { const box = e.currentTarget; if (!(await set({ intelNews: box.checked }))) box.checked = !!intel?.on }} /> {t('Drivers de Intel', 'Intel drivers')}</label>
               <Help about={t('Drivers de Intel', 'Intel drivers')} text={t('Los instaladores de Windows de Intel traen firmware dentro. Con esto, Cefiro mira en la lista de Intel (dsadata.intel.com) si hay uno nuevo con imágenes que no conoce. Viene apagado porque las condiciones de esa web limitan las consultas automáticas.', 'Intel’s Windows installers bring firmware inside. With this, Cefiro checks on Intel’s list (dsadata.intel.com) whether there is a new one with images it does not know. It comes turned off because the terms of that site restrict automatic queries.')} />
             </span>
             {#if intel?.on}{@render look(intel)}{/if}
@@ -151,7 +154,7 @@
             </li>
           {/each}
         </ul>
-      {:else}<p class="row"><Mark level="ok" /> {t('Tienes todo lo que les sirve', 'You have everything that suits them')} <a href="#/firmware">{t('Ver en Firmware', 'See on Firmware')}</a></p>{/if}
+      {:else}<p class="row"><Mark level="ok" /> {t('Todo descargado', 'Everything downloaded')} <a href="#/firmware">{t('Ver en Firmware', 'See on Firmware')}</a></p>{/if}
       {#if sources.value?.length}
         <details class="more">
           <summary>{t('Todos los paquetes de firmware', 'Every firmware package')}</summary>
@@ -170,6 +173,7 @@
         </details>
       {/if}
     </section>
+    </div>
 
     {#if offered.length || d.vms.length}
       <section class="panel stack">
@@ -180,7 +184,7 @@
         {#if whole.length}
           {const names = $derived(listed([...new Set(whole.map((v) => v.name))]))}
           <Notice level="warn" title={t(`El instalador de Intel puede cambiar el firmware desde ${names}`, `Intel’s installer may change the firmware from ${names}`)} help={t('Por eso Cefiro no le ofrece ningún driver.', 'That is why Cefiro offers it no driver.')}>
-            <p>{t('Tiene la tarjeta entera, y ahí el instalador actualiza el firmware sin preguntar. Eso puede quitarle particiones a la tarjeta.', 'It has the whole card, and there the installer updates the firmware without asking. That can take partitions away from the card.')}</p>
+            <p>{t('Tiene la tarjeta entera: el instalador actualiza el firmware sin preguntar y puede quitar particiones.', 'It has the whole card: the installer updates the firmware without asking and can remove partitions.')}</p>
           </Notice>
         {/if}
         {#if offered.length}<ul class="rows">{#each offered as x (x.id)}{@render driver(x)}{/each}</ul>{/if}
@@ -202,7 +206,7 @@
         <li class="pack"><span>Kernel</span><span class="mono">{d.system.kernel}</span></li>
         {#if d.system.separate}<li class="pack"><span>{t('xe de Intel, aparte del kernel', 'Intel’s xe, apart from the kernel')}</span><span class="mono">{d.system.separate}</span></li>{/if}
         {#each d.system.packages as p (p.name)}
-          <li class="pack"><span class="mono">{p.name}</span><span class="row"><span class="mono">{p.installed}</span>{#if p.candidate && p.candidate !== p.installed}<span aria-label={t('pasa a', 'becomes')}>→</span> <span class="mono">{p.candidate}</span> <Pill tone="accent">{t('Hay una más nueva', 'There is a newer one')}</Pill>{/if}</span></li>
+          <li class="pack"><span class="mono">{p.name}</span><span class="row"><span class="mono">{p.installed}</span>{#if p.candidate && p.candidate !== p.installed}<span aria-label={t('pasa a', 'becomes')}>→</span> <span class="mono">{p.candidate}</span> <Pill tone="accent">{t('Nueva versión', 'Newer version')}</Pill>{/if}</span></li>
         {/each}
       </ul>
       {#if d.system.newer}
@@ -214,9 +218,22 @@
 </Page>
 
 <style>
+  .top-grid {
+    display: grid;
+    gap: 16px;
+    align-items: stretch;
+  }
+  .top-grid > .panel {
+    align-content: start;
+  }
+  @container page (min-width: 1040px) {
+    .top-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
   .look {
     display: grid;
-    grid-template-columns: 240px 16px minmax(0, 1fr);
+    grid-template-columns: 168px 16px minmax(0, 1fr);
     gap: 4px 12px;
   }
   .tick {

@@ -12,10 +12,12 @@
   import Page from '../ui/Page.svelte'
   import Pill from '../ui/Pill.svelte'
 
+  type OwnSettings = Pick<Settings, 'polling' | 'alertTempC'>
+  const own = (v?: Settings): OwnSettings | undefined => (v ? { polling: v.polling, alertTempC: v.alertTempC } : undefined)
   const audit = resource<Job[]>(() => 'audit')
   const config = resource<Config>(() => 'config')
-  let settings = $state<Settings>({ polling: 'adaptive', alertTempC: 90 })
-  follow({ topic: () => '', live: () => config.value?.settings, form: () => settings, start: (v) => (settings = { ...v }) })
+  let settings = $state<OwnSettings>({ polling: 'adaptive', alertTempC: 90 })
+  follow({ topic: () => '', live: () => own(config.value?.settings), form: () => settings, start: (v) => (settings = { ...v }) })
   /** What was saved last here: with anything else in the form, it is not saved. */
   let saved = $state('')
   let unfit = $state(false)
@@ -26,10 +28,11 @@
     saved = ''
     unfit = !fits(settings.alertTempC)
     if (unfit) return
-    const sent = $state.snapshot(settings)
+    const sent: OwnSettings = { polling: settings.polling, alertTempC: settings.alertTempC }
     try {
       await api('PUT', 'config/settings', sent)
       saved = JSON.stringify(sent)
+      await config.reload()
     } catch (e) {
       app.fail(e)
     }
@@ -37,6 +40,8 @@
 
   let current = $state('')
   let next = $state('')
+  let allAudit = $state(false)
+  const shownAudit = $derived(allAudit ? (audit.value ?? []) : (audit.value ?? []).slice(0, 6))
   async function password(e: SubmitEvent) {
     e.preventDefault()
     error = ''
@@ -60,9 +65,10 @@
       <h2>{t('Cambios hechos', 'Changes made')}</h2>
       <Help about={t('Cambios hechos', 'Changes made')} text={t('Todo lo que Cefiro ha cambiado o descargado. Pulsa uno para ver sus pasos y su registro. Los automáticos son descargas que ha hecho por su cuenta: se eligen en la página Descargas.', 'Everything Cefiro has changed or downloaded. Press one to see its steps and its log. The automatic ones are downloads that it did by itself: they are chosen on the Downloads page.')} />
     </div>
+    {#if audit.error}<Notice level="danger" title={audit.error} />{/if}
     {#if audit.value?.length}
       <ul class="log rows">
-        {#each audit.value as j (j.id)}
+        {#each shownAudit as j (j.id)}
           <li>
             <Mark level={j.status === 'done' ? 'ok' : 'fail'} label={j.status === 'done' ? t('Hecho', 'Done') : t('No se completó', 'Not completed')} />
             <span class="row"><button class="link" onclick={() => show(j)}>{tx(j.title)}</button>{#if j.auto}<Pill>{t('Automático', 'Automatic')}</Pill>{/if}</span>
@@ -70,7 +76,10 @@
           </li>
         {/each}
       </ul>
-    {:else}<p class="muted">{t('Cefiro todavía no ha cambiado nada en este equipo', 'Cefiro has not changed anything on this machine yet')}</p>{/if}
+      {#if audit.value.length > 6}
+        <p class="more-audit"><button class="link small" onclick={() => (allAudit = !allAudit)}>{allAudit ? t('Ver menos', 'Show fewer') : t(`Ver los ${audit.value.length} cambios`, `See all ${audit.value.length} changes`)}</button></p>
+      {/if}
+    {:else if !audit.error}<p class="small muted">{t('Sin cambios todavía', 'No changes yet')}</p>{/if}
   </section>
 
   <section class="panel stack">
@@ -83,6 +92,7 @@
         <p><strong>{t('Siempre', 'Always')}:</strong> {t('el historial queda completo.', 'the history is complete.')}</p>
       </Help>
     </div>
+    {#if config.error}<Notice level="danger" title={config.error} />{/if}
     <div class="ways" role="radiogroup" aria-label={t('Lectura de sensores', 'Sensor readings')}>
       {#each [['adaptive', t('Inteligente', 'Smart'), t('Lee menos cuando la tarjeta descansa', 'Reads less when the card rests')], ['viewers', t('Solo con esta web abierta', 'Only with this page open'), t('El historial tendrá huecos', 'The history will have gaps')], ['always', t('Siempre', 'Always'), t('La tarjeta puede gastar más en reposo', 'The card may use more power when idle')]] as [v, name, body]}
         <label class="choice"><input type="radio" name="polling" value={v} bind:group={settings.polling} /><span><span class="row"><strong>{name}</strong>{#if v === 'adaptive'}<Pill>{t('Recomendado', 'Recommended')}</Pill>{/if}</span><span class="small muted">{body}</span></span></label>
@@ -115,7 +125,7 @@
       {#if app.session?.generated}<Notice level="warn" title={t('Sigues con la contraseña del primer arranque', 'You are still using the first-start password')}><p>{t('Está escrita en el registro de Cefiro. Cámbiala.', 'It is written in the Cefiro log. Change it.')}</p></Notice>{/if}
       <form class="stack" onsubmit={password}>
         <label class="stack tight">{t('Contraseña actual', 'Current password')}<input class="field pass" type="password" bind:value={current} autocomplete="current-password" required /></label>
-        <label class="stack tight">{t('Contraseña nueva (10 caracteres o más)', 'New password (10 characters or more)')}<input class="field pass" type="password" bind:value={next} autocomplete="new-password" minlength="10" required /></label>
+        <label class="stack tight">{t('Contraseña nueva', 'New password')}<input class="field pass" type="password" bind:value={next} autocomplete="new-password" placeholder={t('Mínimo 10 caracteres', 'At least 10 characters')} minlength="10" required /></label>
         {#if error}<Notice level="danger" title={error} />{/if}
         <div class="row"><button class="btn">{t('Cambiar la contraseña', 'Change the password')}</button><button class="btn quiet" type="button" onclick={() => app.logout()}>{t('Cerrar sesión', 'Log out')}</button></div>
       </form>
@@ -133,6 +143,17 @@
     display: grid;
     grid-template-columns: 16px minmax(0, 1fr) auto;
     gap: 12px;
+  }
+  .more-audit {
+    padding-top: 12px;
+  }
+  .rows + .more-audit {
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: var(--pad);
+    border-top: 1px solid var(--line);
+  }
+  :global(.panel) > .rows:not(:last-child) {
+    margin-bottom: -16px;
   }
   .ways {
     display: grid;

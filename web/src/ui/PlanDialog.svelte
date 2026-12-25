@@ -33,6 +33,7 @@
   const notices = $derived([...plan.notices].sort((a, b) => order[a.level] - order[b.level]))
 
   async function apply() {
+    if (!ready) return
     sending = true
     error = ''
     try {
@@ -48,7 +49,7 @@
   }
 </script>
 
-<Dialog title={tx(plan.title)} onclose={() => (app.plan = null)}>
+<Dialog title={tx(plan.title)} onclose={() => { if (!sending) app.plan = null }}>
   <div class="stack tight">
     <p>{tx(plan.summary)}</p>
     <div class="row">
@@ -119,7 +120,7 @@
   {#if plan.phrase && !blocked && !locked}
     <label class="stack tight">
       <span>{t('Para confirmar, escribe', 'To confirm, type')} <strong class="mono">{plan.phrase}</strong></span>
-      <input class="field" bind:value={phrase} autocomplete="off" spellcheck="false" />
+      <input class="field" bind:value={phrase} autocomplete="off" spellcheck="false" onkeydown={(e) => { if (e.key === 'Enter' && ready) { e.preventDefault(); void apply() } }} />
     </label>
   {/if}
   {#if locked}
@@ -130,7 +131,7 @@
   {#if error}<Notice level="danger" title={error} />{/if}
 
   {#snippet footer()}
-    <button class="btn" onclick={() => (app.plan = null)}>{t('Cancelar', 'Cancel')}</button>
+    <button class="btn" disabled={sending} onclick={() => (app.plan = null)}>{t('Cancelar', 'Cancel')}</button>
     <button class="btn {plan.risk === 'critical' || plan.risk === 'danger' ? 'danger' : 'primary'}" disabled={!ready} onclick={apply}>
       {blocked ? t('No se puede aplicar todavía', 'Cannot be applied yet') : t('Aplicar', 'Apply')}
     </button>

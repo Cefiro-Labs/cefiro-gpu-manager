@@ -37,24 +37,29 @@
 <section class="panel">
   <header>
     <h2>{g.model} <span class="muted">{g.board}</span></h2>
-    <p class="small muted"><span class="mono">{g.bdf}</span> · {gb(g.vramBytes)} · {g.link.speed ? `PCIe ${g.link.speed} x${g.link.width}` : 'PCIe'} · {g.driver ? t(`driver ${g.driver}`, `${g.driver} driver`) : t('sin driver', 'no driver')}</p>
+    <p class="small muted"><span class="mono">{g.bdf}</span> · {gb(g.vramBytes)} · {g.link.speed ? `PCIe ${g.link.speed} x${g.link.width}` : 'PCIe'} · {g.driver ? t(`driver ${g.driver}`, `${g.driver} driver`) : t('sin driver', 'no driver')}{#if live}{' · '}<a href="#/monitor" onclick={() => app.choose(g.bdf)}>{t('Monitor', 'Monitor')}</a>{/if}</p>
   </header>
 
   <div class="part">
     <Strip segments={memorySplit(g, live)} label={t('Reparto de la memoria de vídeo', 'How the video memory is split')} height={104} gib={sized ? (g.sriov.usableVram || g.vramBytes) / 2 ** 30 : undefined} />
-    <div class="helped under">
-      <p class="small muted">
-        {#if g.vfs.length}
-          {t(`${g.vfs.length} de ${g.totalVfs} particiones posibles`, `${g.vfs.length} of ${g.totalVfs} possible partitions`)}
-        {:else if g.driver === 'xe' && g.totalVfs && g.sriov.supported}
-          {t(`Sin repartir, admite hasta ${g.totalVfs} particiones`, `Not split, takes up to ${g.totalVfs} partitions`)}
-        {:else if g.driver === 'xe'}
-          {tx(g.sriov.reason)}
-        {:else}
-          {t('Mientras no use el driver xe, la tarjeta no se puede repartir ni medir desde el host', 'Until it uses the xe driver, the card can be neither split nor measured from the host')}
-        {/if}
-      </p>
-      {#if g.vfs.length && sized}<Help about={t('Reparto de la memoria de vídeo', 'How the video memory is split')} text={t('Cada bloque es tan ancho como su memoria y se llena con lo que trabaja.', 'Each block is as wide as its memory and fills up with the work it does.')} />{/if}
+    <div class="row between under">
+      <div class="helped">
+        <p class="small muted">
+          {#if g.vfs.length}
+            {t(`${g.vfs.length} de ${g.totalVfs} particiones`, `${g.vfs.length} of ${g.totalVfs} partitions`)}
+          {:else if g.driver === 'xe' && g.totalVfs && g.sriov.supported}
+            {t(`Sin repartir · hasta ${g.totalVfs} particiones`, `Not split · up to ${g.totalVfs} partitions`)}
+          {:else if g.driver === 'xe'}
+            {tx(g.sriov.reason)}
+          {:else}
+            {t('Sin driver xe no se puede repartir ni medir desde el host', 'Without the xe driver it can be neither split nor measured from the host')}
+          {/if}
+        </p>
+        {#if g.vfs.length && sized}<Help about={t('Reparto de la memoria de vídeo', 'How the video memory is split')} text={t('Cada bloque es tan ancho como su memoria y se llena con lo que trabaja.', 'Each block is as wide as its memory and fills up with the work it does.')} />{/if}
+      </div>
+      {#if g.driver === 'xe' && g.totalVfs && g.sriov.supported}
+        <a class="small" href="#/partitions" onclick={() => app.choose(g.bdf)}>{g.vfs.length ? t('Editar particiones', 'Edit partitions') : t('Repartir', 'Split')}</a>
+      {/if}
     </div>
   </div>
 
@@ -85,13 +90,6 @@
       </dl>
       {#if live.mode === 'silent'}
         <p class="small muted">{t('La tarjeta no contesta, o se está escribiendo su firmware', 'The card does not answer, or its firmware is being written')}</p>
-      {:else if live.mode === 'asleep' || live.mode === 'idle'}
-        {const [now, why] = $derived(
-          live.mode === 'asleep'
-            ? [t('La tarjeta está dormida', 'The card is asleep'), t('No se le pregunta nada para no despertarla.', 'It is left alone so as not to wake it.')]
-            : [t('La tarjeta está en reposo', 'The card is idle'), t('Se lee muy de vez en cuando para que pueda bajar el consumo.', 'It is read only now and then so that it can save power.')],
-        )}
-        <div class="helped"><p class="small muted">{now}</p><Help about={now} text={why} /></div>
       {/if}
     </div>
   {/if}
@@ -102,8 +100,11 @@
       <dd>
         {#if fw?.parts?.length}
           <span class="row">{code ? t(`Versión ${code}`, `Version ${code}`) : t('Leído', 'Read')}{#if fw.profile?.golden}<Pill tone="accent">Golden</Pill>{/if}</span>
-        {:else if fw}<span class="muted">{tx(fw.reason)}</span>{#if fw.profile?.golden}<Pill tone="accent">Golden</Pill>{/if}{:else}…{/if}
-        {#if fw}<a href="#/firmware" onclick={() => app.choose(g.bdf)}>{offer}</a>{/if}
+        {:else if fw}<span class="muted">{tx(fw.reason)}</span>{#if fw.profile?.golden}<Pill tone="accent">Golden</Pill>{/if}
+        {:else if firmware.error}<span class="muted">{firmware.error}</span>
+        {:else if !firmware.loading}<span class="muted">–</span>
+        {:else}…{/if}
+        {#if fw || firmware.error || !firmware.loading}<a href="#/firmware" onclick={() => app.choose(g.bdf)}>{offer}</a>{/if}
       </dd>
     </div>
     <div>

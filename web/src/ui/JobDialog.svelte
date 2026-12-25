@@ -11,6 +11,7 @@
   let { job }: { job: Job } = $props()
   let logEl = $state<HTMLPreElement>()
   let error = $state('')
+  let cancelling = $state(false)
 
   const flashing = $derived(job.status === 'running' && job.noCancel)
 
@@ -18,22 +19,34 @@
     void job.log?.length
     if (logEl) logEl.scrollTop = logEl.scrollHeight
   })
-  // Lists of jobs come without their logs. Asked for only once: a job with no steps has none.
+  // Lists of jobs come without their logs. Asked for only once per phase: a job with no steps has none.
   let asked = ''
   $effect(() => {
-    if (!job.finished || job.log?.length || asked === job.id) return
-    asked = job.id
-    get<Job>('jobs/' + job.id).then(
-      (j) => (app.jobs = { ...app.jobs, [j.id]: j }),
+    const key = `${job.id}:${job.finished ? 1 : 0}`
+    if (job.log?.length || asked === key) return
+    asked = key
+    const id = job.id
+    get<Job>('jobs/' + id).then(
+      (j) => {
+        if (!j?.id) return
+        const cur = app.jobs[j.id]
+        if (cur?.finished && !j.finished) return
+        if (cur?.log?.length && (j.log?.length ?? 0) < cur.log.length) return
+        app.jobs = { ...app.jobs, [j.id]: j }
+      },
       () => {},
     )
   })
 
   async function cancel() {
+    if (cancelling) return
+    cancelling = true
+    error = ''
     try {
       await post(`jobs/${job.id}/cancel`)
     } catch (e) {
       error = errorText(e)
+      cancelling = false
     }
   }
 </script>
@@ -94,7 +107,7 @@
 
   {#snippet footer()}
     {#if job.status === 'running'}
-      <button class="btn" disabled={job.noCancel} onclick={cancel}>{t('Parar tras este paso', 'Stop after this step')}</button>
+      <button class="btn" disabled={job.noCancel || cancelling} onclick={cancel}>{cancelling ? t('Parando…', 'Stopping…') : t('Parar tras este paso', 'Stop after this step')}</button>
     {/if}
     <button class="btn primary" onclick={() => (app.openJob = '')}>{job.finished ? t('Cerrar', 'Close') : t('Seguir en segundo plano', 'Continue in the background')}</button>
   {/snippet}

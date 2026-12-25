@@ -30,7 +30,7 @@ export function when(iso: string): string {
 }
 export const day = (iso: string) => {
   const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(locale(), { dateStyle: 'medium' })
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(locale(), { dateStyle: 'medium', timeZone: 'UTC' })
 }
 
 export const componentName = (c: Component) =>

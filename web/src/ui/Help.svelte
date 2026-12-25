@@ -10,7 +10,7 @@
   let button: HTMLButtonElement
   let box: HTMLDivElement
   let open = $state(false)
-  let at = $state('')
+  let placed = $state(false)
 
   /** Next to the button, inside the window: under it if it fits, or else
       where there is more room. */
@@ -22,14 +22,21 @@
     const [under, over] = [innerHeight - b.bottom - 16, b.top - 16]
     const below = h <= under || under >= over
     const room = below ? under : over
-    at = `left:${left}px; top:${below ? b.bottom + 8 : b.top - 8 - Math.min(h, over)}px; max-height:${Math.max(room, 60)}px`
+    box.style.left = `${left}px`
+    box.style.top = `${below ? b.bottom + 8 : b.top - 8 - Math.min(h, over)}px`
+    box.style.maxHeight = `${Math.max(room, 60)}px`
+    placed = true
+  }
+  function onScroll(e: Event) {
+    if (e.target instanceof Node && box.contains(e.target)) return
+    place()
   }
   $effect(() => {
     if (!open) return
-    addEventListener('scroll', place, { capture: true, passive: true })
+    addEventListener('scroll', onScroll, { capture: true, passive: true })
     addEventListener('resize', place)
     return () => {
-      removeEventListener('scroll', place, { capture: true })
+      removeEventListener('scroll', onScroll, { capture: true })
       removeEventListener('resize', place)
     }
   })
@@ -43,9 +50,8 @@
     role="note"
     aria-label={about}
     bind:this={box}
-    style={at}
-    class={{ placed: at }}
-    onbeforetoggle={(e) => e.newState === 'open' && (at = '')}
+    class={{ placed }}
+    onbeforetoggle={(e) => e.newState === 'open' && (placed = false)}
     ontoggle={(e) => {
       open = e.newState === 'open'
       if (open) place()
