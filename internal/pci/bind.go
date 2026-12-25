@@ -19,6 +19,9 @@ func Bind(e *plan.Exec, bdf, driver string) error {
 	if !IsBDF(bdf) {
 		return fmt.Errorf("invalid PCI address %q", bdf)
 	}
+	if !IsVF(e.Host, bdf) {
+		return fmt.Errorf("refusing to rebind physical card %s while running", bdf)
+	}
 	want := driver
 	switch driver {
 	case "vfio-pci":

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -255,11 +256,19 @@ func (m *Manager) download(e *plan.Exec, s *source, pkg string) error {
 	if err != nil {
 		return err
 	}
-	sum, err := origin.Digest(f, i.Size())
+	localRange := func(_ context.Context, off, n int64) ([]byte, error) {
+		b := make([]byte, n)
+		_, err := io.ReadFull(io.NewSectionReader(f, off, n), b)
+		return b, err
+	}
+	sig, err := origin.ReadSignature(e.Ctx, i.Size(), localRange)
 	if err != nil {
 		return err
 	}
-	if h := hex.EncodeToString(sum[:]); h != s.signed {
+	if err := sig.Check(f, i.Size()); err != nil {
+		return err
+	}
+	if h := hex.EncodeToString(sig.Digest[:]); h != s.signed {
 		return i18n.Err("El instalador descargado no es el que firmó Intel (la huella de su firma no es %[1]s). Se ha descartado.",
 			"The downloaded installer is not the one Intel signed (the hash of its signature is not %[1]s). It was discarded.", s.signed)
 	}

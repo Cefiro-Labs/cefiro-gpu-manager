@@ -75,8 +75,21 @@ var tools = []*imageTool{
 		rebuild: onHost("dracut", "-f", "--regenerate-all"),
 		lister:  "lsinitrd",
 		images: func(h host.Host) []string {
-			return slices.Concat(versioned("/boot", "initramfs-", ".img")(h), versioned("/boot", "initrd.img-", "")(h),
-				versioned("/boot", "initrd-", "")(h)) // SUSE
+			all := slices.Concat(versioned("/boot", "initramfs-", ".img")(h), versioned("/boot", "initrd.img-", "")(h),
+				versioned("/boot", "initrd-", "")(h), // SUSE
+				host.Glob(h, "/boot", "initramfs-linux*.img"))
+			for _, e := range entryFiles(h) {
+				root := path.Dir(path.Dir(path.Dir(e))) // /boot, /efi, /boot/efi
+				for l := range strings.Lines(text(h, e)) {
+					if f := strings.Fields(l); len(f) >= 2 && f[0] == "initrd" {
+						p := path.Join(root, f[1])
+						if h.Exists(p) && !slices.Contains(all, p) {
+							all = append(all, p)
+						}
+					}
+				}
+			}
+			return all
 		},
 		files: func(es []entry) []file {
 			setup := "#!/bin/bash\n# Managed by cefiro-gpu-manager.\ncheck() { return 0; }\ndepends() { return 0; }\n"
@@ -111,7 +124,10 @@ var tools = []*imageTool{
 			return []file{
 				{script, "/usr/local/sbin/cefiro-gpu-manager-bind", header + reserve(es) + "exit 0\n"},
 				{i18n.T("Hace que el script se ejecute siempre antes de cargar xe", "Makes the script always run before xe is loaded"), "/etc/modprobe.d/cefiro-gpu-manager.conf",
-					"# Managed by cefiro-gpu-manager.\ninstall xe /usr/local/sbin/cefiro-gpu-manager-bind; /usr/bin/modprobe --ignore-install xe $CMDLINE_OPTS\n"},
+					"# Managed by cefiro-gpu-manager.\n" +
+						"install xe /usr/local/sbin/cefiro-gpu-manager-bind; /usr/bin/modprobe --ignore-install xe $CMDLINE_OPTS\n" +
+						"install snd_hda_intel /usr/local/sbin/cefiro-gpu-manager-bind; /usr/bin/modprobe --ignore-install snd_hda_intel $CMDLINE_OPTS\n" +
+						"install vfio_pci /usr/local/sbin/cefiro-gpu-manager-bind; /usr/bin/modprobe --ignore-install vfio_pci $CMDLINE_OPTS\n"},
 				{i18n.T("Mete el script en la imagen de arranque", "Puts the script in the boot image"), "/etc/mkinitcpio.conf.d/cefiro-gpu-manager.conf", conf},
 			}
 		},

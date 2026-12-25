@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"cefiro-gpu-manager/internal/host"
@@ -158,6 +159,12 @@ func (a access) replace(e *plan.Exec, p string, write func(fs.FileMode) error) e
 		return err
 	}
 	_, err := e.Command(onHost("chown", a.owner, p))
+	if err != nil {
+		var st syscall.Statfs_t
+		if rp := e.Host.RealPath(p); rp != "" && syscall.Statfs(path.Dir(rp), &st) == nil && st.Type == 0x4d44 {
+			return nil // vfat ESPs do not support POSIX ownership
+		}
+	}
 	return err
 }
 
@@ -393,7 +400,7 @@ func (c *change) generated() {
 		c.generate(i18n.T("Regenera el menú de arranque", "Rebuilds the boot menu"), cmd)
 	}
 	// A unified kernel image carries the command line inside.
-	uki := len(c.edits) > 0 && m.loader == "systemd-boot" && m.image != nil && m.image.name == "mkinitcpio" && len(entryFiles(m.h)) == 0
+	uki := len(c.edits) > 0 && m.loader == "systemd-boot" && m.image != nil && (m.image.name == "mkinitcpio" || m.image.name == "dracut") && len(entryFiles(m.h)) == 0
 	if c.image || uki {
 		c.generate(i18n.T("Rehace la imagen de arranque de todos los kernels (puede tardar unos minutos)", "Rebuilds the boot image of every kernel (it may take a few minutes)"), m.image.rebuild)
 	}
@@ -495,16 +502,60 @@ func (c *change) kernelLine() error {
 			}
 		}
 	default:
-		for _, p := range m.lineFiles() {
-			old := text(m.h, p)
-			if plainLine(old) == "" {
-				continue
+		if files := m.lineFiles(); len(files) > 0 {
+			contents := make([]string, len(files))
+			for i, p := range files {
+				contents[i] = text(m.h, p)
 			}
-			now, err := editPlain(old, c.edits)
-			if err != nil {
-				return damaged(p, err)
+			var removes, adds []edit
+			for _, e := range c.edits {
+				if e.on {
+					adds = append(adds, e)
+				} else {
+					removes = append(removes, e)
+				}
 			}
-			c.put(file{title, p, now})
+			if len(removes) > 0 {
+				for i, p := range files {
+					if plainLine(contents[i]) == "" {
+						continue
+					}
+					now, err := editPlain(contents[i], removes)
+					if err != nil {
+						return damaged(p, err)
+					}
+					contents[i] = now
+				}
+			}
+			for _, e := range adds {
+				target := -1
+				for i := range files {
+					if values(plainLine(contents[i]), e.key) != nil {
+						target = i
+					}
+				}
+				if target < 0 {
+					for i := len(files) - 1; i >= 0; i-- {
+						if plainLine(contents[i]) != "" {
+							target = i
+							break
+						}
+					}
+				}
+				if target < 0 {
+					target = len(files) - 1
+				}
+				now, err := editPlain(contents[target], []edit{e})
+				if err != nil {
+					return damaged(files[target], err)
+				}
+				contents[target] = now
+			}
+			for i, p := range files {
+				if contents[i] != text(m.h, p) {
+					c.put(file{title, p, contents[i]})
+				}
+			}
 		}
 		if m.h.Exists("/etc/kernel/proxmox-boot-uuids") {
 			break // its entries are generated

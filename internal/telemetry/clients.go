@@ -22,6 +22,7 @@ const (
 
 // clients follows the host processes that have the card open.
 type clients struct {
+	nodes   map[string]bool
 	handles []handle
 	scanned time.Time
 	cycles  map[string]cycles // by client id and engine
@@ -47,6 +48,7 @@ func (c *clients) scan(h host.Host, bdf string) {
 			nodes["/dev/dri/"+b] = true
 		}
 	}
+	c.nodes = nodes
 	c.handles = nil
 	pids, _ := h.ReadDir("/proc")
 	for _, p := range pids {
@@ -76,6 +78,9 @@ func (r *reader) readClients(s *model.Sample, now time.Time) {
 	byPID := map[int]*model.Client{}
 	for _, d := range c.handles {
 		proc := "/proc/" + strconv.Itoa(d.pid)
+		if t, err := r.h.Readlink(proc + "/fd/" + d.fd); err != nil || !c.nodes[t] {
+			continue
+		}
 		b, err := r.h.ReadFile(proc + "/fdinfo/" + d.fd)
 		if err != nil {
 			continue

@@ -93,6 +93,34 @@ func missing(l *model.Logs) string {
 // a program, or of a guest that may be gone. What it says next stays, if it is known.
 var whoUses = regexp.MustCompile(`(?s)\bby (?:VM|container|process) .*?(\. (?:Shut it down|Nothing was written).*|\.?\s*$)`)
 
+// guestLogLine matches the fixed header of a guests line in getLogFile's output.
+var guestLogLine = regexp.MustCompile(`^(?:-|\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3})  guests  \S+\s+`)
+
+func isDaemonPrefix(p string) bool {
+	l := strings.ToLower(p)
+	switch l {
+	case "start failed", "internal error", "error", "warning", "kvm", "qemu":
+		return true
+	}
+	return strings.HasPrefix(l, "qemu-") || strings.HasPrefix(l, "vfio") || strings.HasPrefix(l, "vm ") || strings.HasPrefix(l, "[guest") || strings.HasPrefix(l, "[vm")
+}
+
+// redactGuestPrefixes hides "<guest>: " prefixes on guests lines that doctor.Redact
+// leaves untouched (such as short, numeric or common-word guest names).
+func redactGuestPrefixes(text string) string {
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		loc := guestLogLine.FindStringIndex(line)
+		if loc == nil {
+			continue
+		}
+		if prefix, rest, ok := strings.Cut(line[loc[1]:], ": "); ok && !isDaemonPrefix(prefix) {
+			lines[i] = line[:loc[1]] + "[VM]: " + rest
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // getLogFile sends the same lines as text, without anything that tells who the person is.
 func (s *Server) getLogFile(w http.ResponseWriter, r *http.Request, g *model.GPU) error {
 	l, err := s.readLogs(r, g, "")
@@ -127,7 +155,9 @@ func (s *Server) getLogFile(w http.ResponseWriter, r *http.Request, g *model.GPU
 	if err != nil {
 		return err
 	}
+	text = redactGuestPrefixes(text)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Disposition", `attachment; filename="cefiro-gpu-manager-logs-`+time.Now().UTC().Format("20060102-150405")+`.txt"`)
 	_, _ = w.Write([]byte(text))
 	return nil

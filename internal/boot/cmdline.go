@@ -92,17 +92,60 @@ func tokens(line string) ([][2]int, error) {
 	return out, nil
 }
 
+// tokensLoose parses a command line even if a double quote is left unclosed,
+// matching the Linux kernel's next_arg() behavior for read-only inspection.
+func tokensLoose(line string) [][2]int {
+	if ts, err := tokens(line); err == nil {
+		return ts
+	}
+	var out [][2]int
+	start, quoted := -1, false
+	for i, c := range line {
+		switch {
+		case c == '"':
+			quoted = !quoted
+			if start < 0 {
+				start = i
+			}
+		case !quoted && (c == ' ' || c == '\t' || c == '\n' || c == '\r'):
+			if start >= 0 {
+				out = append(out, [2]int{start, i})
+			}
+			start = -1
+		case start < 0:
+			start = i
+		}
+	}
+	if start >= 0 {
+		out = append(out, [2]int{start, len(line)})
+	}
+	return out
+}
+
+// isOff reports whether cefiro-gpu-manager.off=1 (or underscore variant) is set on line,
+// even when the command line has malformed quoting.
+func isOff(line string) bool {
+	if has(line, off) {
+		return true
+	}
+	for _, f := range strings.Fields(line) {
+		if off.in(strings.Trim(f, `"`)) {
+			return true
+		}
+	}
+	return false
+}
+
 // has reports whether a command line carries a parameter.
 func has(line string, p param) bool {
-	ts, _ := tokens(line)
+	ts := tokensLoose(line)
 	return slices.ContainsFunc(ts, func(t [2]int) bool { return p.in(line[t[0]:t[1]]) })
 }
 
 // values lists everything given to a key, in order.
 func values(line, key string) []string {
 	var out []string
-	ts, _ := tokens(line)
-	for _, t := range ts {
+	for _, t := range tokensLoose(line) {
 		if k, v := token(line[t[0]:t[1]]); norm(k) == norm(key) {
 			out = append(out, v...)
 		}
@@ -376,28 +419,49 @@ func editGrub(files []source, edits []edit) ([]source, error) {
 			}
 			continue
 		}
-		file, at := -1, value{}
-		merge, present := false, false
+		type slot struct {
+			file    int
+			at      value
+			merge   bool
+			present bool
+		}
+		state := map[string]*slot{grubAll: {file: -1}, grubDefault: {file: -1}}
 		for i, f := range files {
 			for _, name := range []string{grubAll, grubDefault} {
 				vs, err := assignments(f.text, name)
 				if err != nil {
 					return nil, err
 				}
+				st := state[name]
 				for _, v := range vs {
 					body := f.text[v.from:v.to]
-					present = present || has(body, e.param)
-					switch {
-					case values(body, e.key) != nil: // a value to join
-						file, at, merge = i, v, true
-					case name == grubDefault && !v.more && !merge:
-						file, at = i, v
+					if !v.more {
+						st.present = false
+						st.merge = false
+						if name == grubDefault {
+							st.file, st.at = i, v
+						} else {
+							st.file = -1
+						}
+					}
+					st.present = st.present || has(body, e.param)
+					if values(body, e.key) != nil {
+						st.file, st.at, st.merge = i, v, true
 					}
 				}
 			}
 		}
-		if present {
+		if state[grubAll].present || state[grubDefault].present {
 			continue
+		}
+		file, at := -1, value{}
+		switch {
+		case state[grubDefault].merge:
+			file, at = state[grubDefault].file, state[grubDefault].at
+		case state[grubAll].merge:
+			file, at = state[grubAll].file, state[grubAll].at
+		case state[grubDefault].file >= 0:
+			file, at = state[grubDefault].file, state[grubDefault].at
 		}
 		if file < 0 {
 			t := files[0].text

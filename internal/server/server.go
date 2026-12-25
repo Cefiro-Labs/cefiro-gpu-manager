@@ -112,6 +112,7 @@ func New(o Options) (*Server, error) {
 		}
 	}
 	s.state = &stateCache{s: s}
+	s.hub.after = s.state.drop
 	s.logs = logs.NewReader(s.host, s.did)
 	audit := filepath.Join(o.DataDir, "audit.jsonl")
 	s.engine = plan.NewEngine(s.host, audit, func() { s.hub.jobChanged(s.engine) })
@@ -198,6 +199,8 @@ func (s *Server) Run(ctx context.Context) error {
 		return err
 	case <-ctx.Done():
 	}
+	s.engine.Stop()
+	s.local.Stop()
 	if s.engine.Busy() {
 		log.Print("a change is in progress: waiting for it to finish before stopping")
 	}
@@ -206,6 +209,12 @@ func (s *Server) Run(ctx context.Context) error {
 	end, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	stop() // a download that nobody asked for starts again another day, if it is told to stop
+	for _, j := range s.local.Jobs() {
+		if j.Status == plan.Running {
+			_ = s.local.Cancel(j.ID)
+		}
+	}
+	_ = s.local.WaitIdle(end)
 	s.downloads.Wait(end)
 	if e := srv.Shutdown(end); errors.Is(e, context.DeadlineExceeded) {
 		srv.Close() // somebody was still downloading something from here

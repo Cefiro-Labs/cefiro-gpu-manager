@@ -23,7 +23,7 @@ type layout struct {
 
 var layouts = map[uint64]layout{
 	0x1e2f8200: {punit: true}, 0x1e2f8201: {punit: true}, 0x1e2f8202: {punit: true}, // G21
-	0x1e2f8301: {punit: true}, 0x1e2f8302: {punit: true}, // G31
+	0x1e2f8300: {punit: true}, 0x1e2f8301: {punit: true}, 0x1e2f8302: {punit: true}, // G31
 	0x5e2f8210: {}, 0x5e2f8211: {lowFirst: true, regulators: true}, // G21
 	0x5e2f8310: {}, 0x5e2f8311: {lowFirst: true, regulators: true}, // G31
 }

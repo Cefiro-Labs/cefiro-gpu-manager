@@ -15,8 +15,57 @@ import (
 
 var (
 	pveVersion = regexp.MustCompile(`(?s)sub version\b[^}]*?return '([\w.~-]+)'`)
-	osField    = regexp.MustCompile(`(?m)^(\w+)="?([^"\n]*)"?$`)
+	osField    = regexp.MustCompile(`(?m)^(\w+)=["']?([^"'\n]*)["']?$`)
 )
+
+func debianKernel(h host.Host) string {
+	r, _ := Kernel(h, 0, 0)
+	if strings.Contains(r, "arm64") || strings.Contains(r, "aarch64") {
+		return "linux-image-arm64"
+	}
+	return "linux-image-amd64"
+}
+
+// compareVer compares version strings numerically by digit runs.
+func compareVer(a, b string) int {
+	for i, j := 0, 0; i < len(a) || j < len(b); {
+		da := i < len(a) && a[i] >= '0' && a[i] <= '9'
+		db := j < len(b) && b[j] >= '0' && b[j] <= '9'
+		if da && db {
+			i0, j0 := i, j
+			for i < len(a) && a[i] >= '0' && a[i] <= '9' {
+				i++
+			}
+			for j < len(b) && b[j] >= '0' && b[j] <= '9' {
+				j++
+			}
+			na, _ := strconv.Atoi(a[i0:i])
+			nb, _ := strconv.Atoi(b[j0:j])
+			if na != nb {
+				if na < nb {
+					return -1
+				}
+				return 1
+			}
+			continue
+		}
+		if i >= len(a) {
+			return -1
+		}
+		if j >= len(b) {
+			return 1
+		}
+		if a[i] != b[j] {
+			if a[i] < b[j] {
+				return -1
+			}
+			return 1
+		}
+		i++
+		j++
+	}
+	return 0
+}
 
 func text(h host.Host, p string) string { b, _ := h.ReadFile(p); return string(b) }
 
@@ -222,7 +271,7 @@ func NewerKernel(h host.Host, major, minor int) (how, why i18n.Text, commands []
 		case strings.Contains(f, "VERSION_CODENAME=trixie"):
 			how, commands = i18n.T("En Debian 13 está en «trixie-backports», un repositorio que hay que añadir antes, junto con los archivos que el kernel carga en la tarjeta. Después, reinicia.",
 				"On Debian 13 it is in \"trixie-backports\", a repository that has to be added first, along with the files that the kernel loads into the card. Reboot afterwards."),
-				[]string{backports, "apt update", "apt install -t trixie-backports linux-image-amd64 firmware-intel-graphics"}
+				[]string{backports, "apt update", "apt install -t trixie-backports " + debianKernel(h) + " firmware-intel-graphics"}
 		}
 	case model.Fedora:
 		if strings.Contains(name, "Fedora") {

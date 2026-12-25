@@ -305,12 +305,14 @@ var (
 	dashedIP  = regexp.MustCompile(`\b(?:10-[0-9]{1,3}|192-168|172-(?:1[6-9]|2[0-9]|3[01]))(?:-[0-9]{1,3}){2}\b`)
 	guestForm = regexp.MustCompile(`\bVM (\d+) \([^()\n]*\)`) // as Proxmox's own people write it
 	// programs are what the person runs, as the kernel names it when something goes wrong.
-	programs = regexp.MustCompile(`(Timedout job: .*? in |Killed process \d+ \(|INFO: task |\bComm: |\btask "?|\bstuck for \d+s! \[)([^\s"():\[\]]+)`)
+	programs = regexp.MustCompile(`(Timedout job: .*? in |Killed process \d+ \(|INFO: task |\bComm: |\btask "?|\bstuck for \d+s! \[|\bprocess )([^\s"():\[\],]+)`)
 	plain    = regexp.MustCompile(`^(?:kvm|qemu.*|CPU.*|Xorg|Xwayland|kworker.*|systemd.*|swapper.*|no|xe.*|cefiro.*|name|is|has)$`)
 	// startLine is how the kernel was started: only what matters to the card stays.
-	startLine = regexp.MustCompile(`((?:Kernel c|C)ommand line: )(.*)`)
-	ourOption = regexp.MustCompile(`^(?:pci|iommu|intel_iommu|amd_iommu|mem_encrypt|xe\.\w+|i915\.\w+|vfio[\w.-]*|kvm[\w.-]*|quiet|cefiro-gpu-manager\.\w+)(?:=|$)`)
-	tokenLike = regexp.MustCompile(`[A-Za-z0-9+/]{30,}={1,2}|[A-Za-z0-9_+-]{20,}`)
+	startLine    = regexp.MustCompile(`(?m)((?:Kernel c|C)ommand line: |^(?:cmdline: |kernel_extra_options: |(?:/etc/kernel/cmdline|/etc/cmdline\.d/[^\s:]+): |/boot/grub/grub\.cfg:\s*linux\s+\S+\s+)|(?:^|^[^\n:]+:\s*)(?:options |append ))(.*)`)
+	modprobeLine = regexp.MustCompile(`^(?:vfio[\w-]*|xe|i915|kvm[\w-]*|snd_hda_intel|drm)\s`)
+	grubLine     = regexp.MustCompile(`(?m)((?:^|:\s*)GRUB_CMDLINE_LINUX\w*=)(?:(")([^"\n]*)(")|(')([^'\n]*)(')|([^\n]*))`)
+	ourOption    = regexp.MustCompile(`^(?:pci|iommu|intel_iommu|amd_iommu|mem_encrypt|xe\.\w+|i915\.\w+|vfio[\w.-]*|kvm[\w.-]*|quiet|cefiro-gpu-manager\.\w+)(?:=|$)`)
+	tokenLike    = regexp.MustCompile(`[A-Za-z0-9+/]{30,}={1,2}|[A-Za-z0-9_+-]{20,}`)
 )
 
 // Redact removes from a text what tells who the person is, as in the report.
@@ -327,6 +329,10 @@ func Redact(ctx context.Context, h host.Host, in Input, text string) (string, er
 
 var errSlow = i18n.Err("El sistema ha tardado demasiado en contestar, así que no se ha podido preparar el informe. Inténtalo otra vez.", "The system took too long to answer, so the report could not be prepared. Try again.")
 
+func filterCmdline(s string) string {
+	return strings.Join(slices.DeleteFunc(strings.Fields(s), func(w string) bool { return !ourOption.MatchString(w) }), " ")
+}
+
 // text cleans free text. The shapes go before the names: a name replaced in the
 // middle of an address would leave the rest of it in sight. The guests that contain
 // one of those shapes go before.
@@ -340,7 +346,21 @@ func (r *redactor) text(s string) string {
 	})
 	s = startLine.ReplaceAllStringFunc(s, func(m string) string {
 		f := startLine.FindStringSubmatch(m)
-		return f[1] + strings.Join(slices.DeleteFunc(strings.Fields(f[2]), func(w string) bool { return !ourOption.MatchString(w) }), " ")
+		if strings.Contains(f[1], "modprobe.d/") || strings.HasSuffix(f[1], "options ") && modprobeLine.MatchString(f[2]) {
+			return m
+		}
+		return f[1] + filterCmdline(f[2])
+	})
+	s = grubLine.ReplaceAllStringFunc(s, func(m string) string {
+		f := grubLine.FindStringSubmatch(m)
+		switch {
+		case f[2] != "":
+			return f[1] + f[2] + filterCmdline(f[3]) + f[4]
+		case f[5] != "":
+			return f[1] + f[5] + filterCmdline(f[6]) + f[7]
+		default:
+			return f[1] + filterCmdline(f[8])
+		}
 	})
 	if r.called != nil {
 		s = r.called.ReplaceAllStringFunc(s, func(m string) string {
@@ -507,6 +527,8 @@ func (r *redactor) walk(v any) any {
 	case map[string]any:
 		kind, _ := v["kind"].(string)
 		guest := kind == "vm" || kind == "container"
+		_, hasPID := v["pid"]
+		process := kind == "process" || !guest && hasPID
 		if id, _ := v["id"].(string); guest && named(id) {
 			name, _ := v["name"].(string)
 			v["id"] = cmp.Or(r.guests[strings.ToLower(name)], r.guests[strings.ToLower(id)], "[guest]")
@@ -516,9 +538,17 @@ func (r *redactor) walk(v any) any {
 			switch {
 			case is && s != "" && k == "hostname":
 				v[k] = "[host]"
+			case is && s != "" && k == "cmdline":
+				v[k] = r.text(filterCmdline(s))
 			case is && s != "" && (k == "label" || k == "name" && guest):
 				if v[k] = r.guests[strings.ToLower(strings.TrimSpace(s))]; v[k] == "" {
 					v[k] = "[guest]"
+				}
+			case is && s != "" && k == "name" && process:
+				if plain.MatchString(s) {
+					v[k] = r.text(s)
+				} else {
+					v[k] = "[program]"
 				}
 			default:
 				v[k] = r.walk(x)

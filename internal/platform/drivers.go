@@ -254,7 +254,7 @@ func packages(h host.Host, p model.Platform) []string {
 		r, _ := Kernel(h, 0, 0)
 		return []string{"pve-firmware", "proxmox-default-kernel", "proxmox-kernel-" + release.FindString(r)}
 	}
-	l := []string{"firmware-intel-graphics", "linux-firmware-intel-graphics", "linux-firmware", "linux-image-amd64", "linux-generic"}
+	l := []string{"firmware-intel-graphics", "linux-firmware-intel-graphics", "linux-firmware", "linux-image-amd64", "linux-image-arm64", "linux-generic"}
 	if m := versionID.FindStringSubmatch(text(h, "/etc/os-release")); m != nil {
 		l = append(l, "linux-generic-hwe-"+m[1])
 	}

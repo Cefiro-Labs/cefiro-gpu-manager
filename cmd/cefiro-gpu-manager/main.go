@@ -187,19 +187,12 @@ func provision(ctx context.Context, args []string) error {
 // health asks the server for its public endpoint. The certificate is ours and
 // self-signed, and the address is this same machine.
 func health() error {
-	addr, port, err := net.SplitHostPort(env("CEFIRO_GPU_MANAGER_LISTEN", ":8650"))
+	u, err := healthURL()
 	if err != nil {
 		return err
 	}
-	if ip := net.ParseIP(addr); addr == "" || ip != nil && ip.IsUnspecified() {
-		addr = "127.0.0.1"
-	}
-	scheme := "http"
-	if on, _ := envOn("CEFIRO_GPU_MANAGER_TLS"); on {
-		scheme = "https"
-	}
 	c := http.Client{Timeout: 5 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	r, err := c.Get(scheme + "://" + net.JoinHostPort(addr, port) + "/api/session")
+	r, err := c.Get(u)
 	if err != nil {
 		return err
 	}
@@ -208,4 +201,25 @@ func health() error {
 		return errors.New(r.Status)
 	}
 	return nil
+}
+
+func healthURL() (string, error) {
+	addr, port, err := net.SplitHostPort(env("CEFIRO_GPU_MANAGER_LISTEN", ":8650"))
+	if err != nil {
+		return "", err
+	}
+	if addr == "" {
+		addr = "127.0.0.1"
+	} else if ip := net.ParseIP(addr); ip != nil && ip.IsUnspecified() {
+		if ip.To4() == nil {
+			addr = "::1"
+		} else {
+			addr = "127.0.0.1"
+		}
+	}
+	scheme := "http"
+	if on, _ := envOn("CEFIRO_GPU_MANAGER_TLS"); on {
+		scheme = "https"
+	}
+	return scheme + "://" + net.JoinHostPort(addr, port) + "/api/session", nil
 }

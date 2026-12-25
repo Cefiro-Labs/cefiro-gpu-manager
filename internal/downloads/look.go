@@ -214,7 +214,7 @@ func (w *Watcher) cabs(ctx context.Context, data []byte) ([]origin.Cab, error) {
 	if fetch.Free(dir) < fetch.Reserve {
 		return nil, fetch.ErrDisk
 	}
-	if _, err := host.Output(ctx, w.o.Host, host.Cmd{Name: "7zzs", Args: []string{"x", "-y", "-bd", "-o" + out, pkg}, Timeout: 5 * time.Minute}); err != nil {
+	if _, err := host.Output(ctx, w.o.Host, host.Cmd{Name: "7zzs", Args: []string{"x", "-y", "-bd", "-o" + out, pkg}, Timeout: 5 * time.Minute, Safe: true}); err != nil {
 		return nil, err
 	}
 	var files []string
@@ -255,6 +255,7 @@ func (w *Watcher) askIntel(ctx context.Context, l *look) (found []string, err er
 		return nil, err
 	}
 	var bad error // of the ones that could not be looked into, which do not hide the others
+	covered := map[uint32]bool{}
 	for _, i := range list {
 		if w.o.Firmware.KnowsDriver(i.Build) || slices.Contains(w.memory().Read, i.URL) {
 			continue
@@ -281,10 +282,12 @@ func (w *Watcher) askIntel(ctx context.Context, l *look) (found []string, err er
 			continue
 		}
 		images, news := 0, 0
+		var crcs []uint32
 		for _, f := range files {
 			if strings.HasPrefix(f.Name, bmg) && f.Size > 0 {
 				images++
-				if !w.o.Firmware.KnowsCRC(f.CRC32) {
+				crcs = append(crcs, f.CRC32)
+				if !w.o.Firmware.KnowsCRC(f.CRC32) && !covered[f.CRC32] {
 					news++
 				}
 			}
@@ -303,6 +306,9 @@ func (w *Watcher) askIntel(ctx context.Context, l *look) (found []string, err er
 				Date: i.Date, Signed: hex.EncodeToString(s.Digest[:])})
 			if err != nil {
 				return found, err
+			}
+			for _, c := range crcs {
+				covered[c] = true
 			}
 			if added {
 				found = append(found, name)

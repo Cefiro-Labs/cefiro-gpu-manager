@@ -120,9 +120,11 @@ END
 	journalctl -u "$unit" --since "$since" -o cat | grep -i 'password for' && echo
 
 	address=$(sed -n 's/^CEFIRO_GPU_MANAGER_LISTEN=//p' "$conf" | tail -n 1)
+	[ -n "$address" ] || address=127.0.0.1:8650
 	port=${address##*:}
 	scheme=http
-	if grep -Eq '^CEFIRO_GPU_MANAGER_TLS=.*(1|true|yes|on)' "$conf"; then scheme=https; fi
+	tls=$(sed -n 's/^CEFIRO_GPU_MANAGER_TLS=//p' "$conf" | tail -n 1 | tr '[:upper:]' '[:lower:]' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+	case $tls in 1 | true | yes | on) scheme=https ;; esac
 	case $address in
 	127.* | localhost:* | '[::1]':*)
 		say "Cefiro funciona, y solo responde desde este equipo. Desde tu ordenador:" \

@@ -20,7 +20,11 @@ import (
 const hostPath = "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 // Real is the actual machine, reached natively or from a privileged container.
-type Real struct{ info Info }
+type Real struct {
+	info    Info
+	stuckMu sync.Mutex
+	stuck   map[string]struct{}
+}
 
 // NewReal detects how to reach the host. root overrides the detection.
 func NewReal(root string) *Real {
@@ -46,7 +50,7 @@ func NewReal(root string) *Real {
 	} else {
 		info.Container = true
 	}
-	return &Real{info: info}
+	return &Real{info: info, stuck: map[string]struct{}{}}
 }
 
 // wholeMap reports whether root here is root on the host. It is not in rootless
@@ -78,12 +82,39 @@ func kernelPath(p string) bool {
 	return false
 }
 
+// hostSubmount reports sysfs submounts that live on the host and are not visible
+// through the container's own /sys mount.
+func hostSubmount(p string) bool {
+	for _, d := range []string{"/sys/kernel/security", "/sys/firmware/efi/efivars"} {
+		if p == d || strings.HasPrefix(p, d+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// hostRelative turns a resolved path back into a host-relative path.
+func (r *Real) hostRelative(dst string) string {
+	if r.info.Root != "" {
+		if rest, ok := strings.CutPrefix(dst, r.info.Root); ok && (rest == "" || strings.HasPrefix(rest, "/")) {
+			return path.Clean("/" + rest)
+		}
+	}
+	return path.Clean("/" + dst)
+}
+
 // RealPath implements Host. Symlinks are resolved inside the host's root: an
 // absolute link followed through /proc/1/root would otherwise land in the
 // container's own filesystem.
 func (r *Real) RealPath(p string) string {
 	p = path.Clean("/" + p)
-	if r.info.Root == "" || kernelPath(p) {
+	if r.info.Root == "" {
+		return p
+	}
+	if p == r.info.Root || strings.HasPrefix(p, r.info.Root+"/") {
+		return p
+	}
+	if kernelPath(p) && !(r.info.Container && hostSubmount(p)) {
 		return p
 	}
 	done, rest := "/", strings.Split(strings.Trim(p, "/"), "/")
@@ -117,6 +148,28 @@ const (
 	writeDeadline = 60 * time.Second // enabling 24 VFs takes a while
 )
 
+func (r *Real) isStuck(key string) bool {
+	r.stuckMu.Lock()
+	defer r.stuckMu.Unlock()
+	_, ok := r.stuck[key]
+	return ok
+}
+
+func (r *Real) markStuck(key string) {
+	r.stuckMu.Lock()
+	if r.stuck == nil {
+		r.stuck = map[string]struct{}{}
+	}
+	r.stuck[key] = struct{}{}
+	r.stuckMu.Unlock()
+}
+
+func (r *Real) clearStuck(key string) {
+	r.stuckMu.Lock()
+	delete(r.stuck, key)
+	r.stuckMu.Unlock()
+}
+
 // deadline runs f, and stops waiting for it when the time is over.
 func deadline[T any](d time.Duration, f func() (T, error)) (T, error) {
 	type result struct {
@@ -136,13 +189,58 @@ func deadline[T any](d time.Duration, f func() (T, error)) (T, error) {
 	}
 }
 
+// guarded runs f with a deadline and remembers paths that timed out so further
+// callers return ErrStuck immediately without piling up blocked goroutines.
+func guarded[T any](r *Real, key string, d time.Duration, f func() (T, error)) (T, error) {
+	if r.isStuck(key) {
+		var zero T
+		return zero, ErrStuck
+	}
+	type result struct {
+		v   T
+		err error
+	}
+	ch := make(chan result, 1)
+	var mu sync.Mutex
+	timedOut := false
+	go func() {
+		v, err := f()
+		mu.Lock()
+		if timedOut {
+			r.clearStuck(key)
+		} else {
+			ch <- result{v, err}
+		}
+		mu.Unlock()
+	}()
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case res := <-ch:
+		return res.v, res.err
+	case <-t.C:
+		mu.Lock()
+		select {
+		case res := <-ch:
+			mu.Unlock()
+			return res.v, res.err
+		default:
+			timedOut = true
+			r.markStuck(key)
+			mu.Unlock()
+			var zero T
+			return zero, ErrStuck
+		}
+	}
+}
+
 // ReadFile implements Host.
 func (r *Real) ReadFile(p string) ([]byte, error) {
 	real := r.RealPath(p)
-	if !strings.HasPrefix(real, "/sys/") {
+	if !strings.HasPrefix(r.hostRelative(real), "/sys/") {
 		return os.ReadFile(real)
 	}
-	return deadline(readDeadline, func() ([]byte, error) { return os.ReadFile(real) })
+	return guarded(r, real, readDeadline, func() ([]byte, error) { return os.ReadFile(real) })
 }
 
 // Exists implements Host.
@@ -169,12 +267,25 @@ func (r *Real) ReadDir(p string) ([]string, error) {
 // MkdirAll implements Host.
 func (r *Real) MkdirAll(p string) error { return os.MkdirAll(r.RealPath(p), 0o755) }
 
-// Remove implements Host. A missing file is not an error.
+const msdosSuperMagic = 0x4d44
+
+func isFAT(dir string) bool {
+	var st syscall.Statfs_t
+	return syscall.Statfs(dir, &st) == nil && st.Type == msdosSuperMagic
+}
+
+// Remove implements Host. A missing file is not an error. Only the parent
+// directory is resolved so symlinks themselves are removed, not their target.
 func (r *Real) Remove(p string) error {
-	if kernelPath(path.Clean(p)) {
+	clean := path.Clean("/" + p)
+	if kernelPath(clean) {
 		return fmt.Errorf("refusing to remove %s", p)
 	}
-	err := os.Remove(r.RealPath(p))
+	dir := r.RealPath(path.Dir(clean))
+	if kernelPath(r.hostRelative(dir)) {
+		return fmt.Errorf("refusing to remove %s", p)
+	}
+	err := os.Remove(path.Join(dir, path.Base(clean)))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -183,10 +294,14 @@ func (r *Real) Remove(p string) error {
 
 // WriteFile implements Host: write aside, sync, rename.
 func (r *Real) WriteFile(p string, data []byte, perm fs.FileMode) error {
-	if kernelPath(path.Clean(p)) {
+	clean := path.Clean("/" + p)
+	if kernelPath(clean) {
 		return fmt.Errorf("refusing to replace %s", p)
 	}
-	dst := r.RealPath(p)
+	dst := r.RealPath(clean)
+	if kernelPath(r.hostRelative(dst)) {
+		return fmt.Errorf("refusing to replace %s", p)
+	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -196,7 +311,11 @@ func (r *Real) WriteFile(p string, data []byte, perm fs.FileMode) error {
 	}
 	defer os.Remove(tmp.Name())
 	_, err = tmp.Write(data)
-	err = errors.Join(err, tmp.Chmod(perm), tmp.Sync(), tmp.Close())
+	chmodErr := tmp.Chmod(perm)
+	if chmodErr != nil && (errors.Is(chmodErr, syscall.EPERM) || errors.Is(chmodErr, syscall.ENOTSUP)) && isFAT(filepath.Dir(dst)) {
+		chmodErr = nil
+	}
+	err = errors.Join(err, chmodErr, tmp.Sync(), tmp.Close())
 	if err != nil {
 		return err
 	}
@@ -207,14 +326,20 @@ func (r *Real) WriteFile(p string, data []byte, perm fs.FileMode) error {
 // expects, and the file is never created.
 func (r *Real) WriteAttr(p, value string) error {
 	real := r.RealPath(p)
-	_, err := deadline(writeDeadline, func() (struct{}, error) {
+	do := func() (struct{}, error) {
 		f, err := os.OpenFile(real, os.O_WRONLY, 0)
 		if err != nil {
 			return struct{}{}, err
 		}
 		_, err = f.WriteString(value)
 		return struct{}{}, errors.Join(err, f.Close())
-	})
+	}
+	var err error
+	if strings.HasPrefix(r.hostRelative(real), "/sys/") {
+		_, err = guarded(r, real, writeDeadline, do)
+	} else {
+		_, err = deadline(writeDeadline, do)
+	}
 	return err
 }
 
@@ -251,6 +376,16 @@ func (r *Real) Run(ctx context.Context, c Cmd) (Result, error) {
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} // closing the terminal must not reach it either
 		err = follow(cmd, c.Timeout, c.OnLate, out, errOut)
 	} else {
+		cmd.Cancel = func() error {
+			if cmd.Process == nil {
+				return nil
+			}
+			if err := syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL); errors.Is(err, syscall.ESRCH) {
+				return os.ErrProcessDone
+			} else {
+				return err
+			}
+		}
 		cmd.Stdout, cmd.Stderr = out, errOut
 		err = cmd.Run()
 	}

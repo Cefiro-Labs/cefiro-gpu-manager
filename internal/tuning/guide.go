@@ -25,7 +25,10 @@ func foreign(h host.Host) bool {
 // signedOnly reports whether this kernel refuses drivers without a known signature.
 func signedOnly(h host.Host) bool {
 	enforce, _ := host.ReadString(h, "/sys/module/module/parameters/sig_enforce")
-	lock, _ := host.ReadString(h, "/sys/kernel/security/lockdown")
+	lock, err := host.ReadString(h, "/sys/kernel/security/lockdown")
+	if err != nil || lock == "" {
+		lock, _ = host.ReadString(h, "/proc/1/root/sys/kernel/security/lockdown")
+	}
 	return enforce == "Y" || strings.Contains(lock, "[integrity]") || strings.Contains(lock, "[confidentiality]")
 }
 

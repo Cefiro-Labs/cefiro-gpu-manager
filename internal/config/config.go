@@ -297,11 +297,7 @@ func (s *Store) load(ask bool) (there *Config, noService bool) {
 func (s *Store) write(c *Config, owed map[string]Decisions) error {
 	b := encode(file{c, owed})
 	if !bytes.Equal(b, encode(file{s.Get(), s.owed})) {
-		tmp := s.path + ".tmp"
-		if err := os.WriteFile(tmp, b, 0o600); err != nil {
-			return err
-		}
-		if err := os.Rename(tmp, s.path); err != nil {
+		if err := writeAtomic(s.path, b); err != nil {
 			return err
 		}
 		s.fresh = false
@@ -309,6 +305,39 @@ func (s *Store) write(c *Config, owed map[string]Decisions) error {
 	s.mu.Lock()
 	s.cfg, s.owed = c, owed
 	s.mu.Unlock()
+	return nil
+}
+
+func writeAtomic(file string, b []byte) error {
+	dir := filepath.Dir(file)
+	name := file + ".tmp"
+	tmp, err := os.OpenFile(name, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(name)
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if _, err := tmp.Write(b); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(name, file); err != nil {
+		return err
+	}
+	if d, err := os.Open(dir); err == nil {
+		_ = d.Sync()
+		_ = d.Close()
+	}
 	return nil
 }
 

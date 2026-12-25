@@ -144,11 +144,21 @@ func (c *Collector) list(now time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.listed = now
+	present := map[string]bool{}
 	for _, g := range gpus {
+		if !pci.IsBDF(g.BDF) {
+			continue
+		}
+		present[g.BDF] = true
 		if k := c.cards[g.BDF]; k != nil {
 			k.gpu = g
-		} else if pci.IsBDF(g.BDF) {
+		} else {
 			c.cards[g.BDF] = &card{gpu: g, reading: make(chan struct{}, 1), hist: newHistory()}
+		}
+	}
+	for bdf := range c.cards {
+		if !present[bdf] {
+			delete(c.cards, bdf)
 		}
 	}
 }
@@ -267,11 +277,15 @@ func (c *Collector) visit(ctx context.Context, k *card, force bool) {
 		k.reader = newReader(c.h, g.BDF, c.now)
 	}
 	s, quiet := k.reader.read(ctx, g)
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || c.now().Sub(now) >= answerIn {
 		return
 	}
 	s.Hot = tooHot(s, c.settings().AlertTempC)
 	c.mu.Lock()
+	if c.cards[g.BDF] != k || c.now().Sub(now) >= answerIn || k.last != nil && k.last.T > s.T {
+		c.mu.Unlock()
+		return
+	}
 	k.pace.done(now, quiet)
 	if quiet && need.policy != "always" {
 		s.Mode = ModeIdle

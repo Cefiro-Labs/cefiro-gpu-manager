@@ -465,6 +465,10 @@ func PlanService(ctx context.Context, h host.Host, info model.HostInfo, install 
 	if err := c.install(self, cfg); err != nil {
 		return nil, err
 	}
+	if p.Blocked() {
+		p.Steps = nil
+		return p, nil
+	}
 	if err := c.finish(); err != nil {
 		return nil, err
 	}

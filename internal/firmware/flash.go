@@ -109,7 +109,7 @@ func (m *Manager) PlanFlash(ctx context.Context, g *model.GPU, images []string) 
 			Fix:   i18n.T("Hazla desde esta misma página antes de seguir.", "Make one from this same page before going on.")})
 	}
 
-	job := &flashJob{m: m, g: g, from: c.r.parts, power: now.PowerControl, fwupd: st.Fwupd.Installed && host.HasCommand(m.h, "systemctl"), busy: fwupdHas(m.h, pci.Discover(m.h)) != ""}
+	job := &flashJob{m: m, g: g, from: c.r.parts, power: now.PowerControl, fwupd: st.Fwupd.Installed && host.HasCommand(m.h, "systemctl"), busy: fwupdHas(m.h, pci.Discover(m.h)) != "" || fwupdInhibiting(m.h)}
 	p.Add(job.prepare())   // first: it may have to give up, and then nothing has been touched
 	noVFs, newData := 0, 0 // the steps that remove the VFs and write the FWDATA
 	if now.NumVFs > 0 {
@@ -370,6 +370,11 @@ func (m *Manager) inUse(p *plan.Plan, now *model.GPU, was split, room int) {
 			Title: i18n.T("fwupd está usando la tarjeta", "fwupd is using the card"),
 			Body:  i18n.T("Es el actualizador de firmware de Linux y puede estar actualizándola ahora mismo. Cefiro espera a que la suelte. Si tarda demasiado, o si ha cambiado alguna versión, se detiene sin escribir nada ni quitar las particiones, y tendrás que volver a generar el plan.", "It is Linux's firmware updater and may be updating it right now. Cefiro waits for it to let go of the card. If it takes too long, or if it changed some version, Cefiro stops without writing anything or removing the partitions, and you will have to create the plan again."),
 			Fix:   i18n.T("Si has ejecutado «fwupdmgr update», espera a que termine y vuelve a generar el plan.", "If you ran \"fwupdmgr update\", wait for it to finish and create the plan again.")})
+	} else if fwupdInhibiting(m.h) {
+		p.Notice(plan.Notice{Code: "fwupd-busy", Level: plan.Warn,
+			Title: i18n.T("fwupd tiene una actualización en marcha", "fwupd has an update in progress"),
+			Body:  i18n.T("Es el actualizador de firmware de Linux y mantiene un bloqueo de apagado activo. Cefiro espera a que termine antes de detenerlo. Si tarda demasiado, o si ha cambiado alguna versión, se detiene sin escribir nada ni quitar las particiones, y tendrás que volver a generar el plan.", "It is Linux's firmware updater and holds a shutdown inhibitor. Cefiro waits for it to finish before stopping it. If it takes too long, or if it changed some version, Cefiro stops without writing anything or removing the partitions, and you will have to create the plan again."),
+			Fix:   i18n.T("Si has ejecutado «fwupdmgr update», espera a que termine y vuelve a generar el plan.", "If you ran \"fwupdmgr update\", wait for it to finish and create the plan again.")})
 	}
 	if card = others(card); len(card) > 0 {
 		who := model.Names(card)
@@ -546,9 +551,14 @@ func (j *flashJob) away(e *plan.Exec) error {
 		if e.Ctx.Err() != nil {
 			return err
 		}
-		return i18n.Err(
-			"fwupd está usando la tarjeta %[1]s y puede estar actualizándola. Cefiro no lo corta a medias, así que no ha escrito nada ni ha quitado ninguna partición. Espera a que termine y vuelve a generar el plan. "+stopIt.ES,
-			"fwupd is using the card at %[1]s and may be updating it. Cefiro does not cut it off halfway, so it has written nothing and removed no partitions. Wait for it to finish and create the plan again. "+stopIt.EN, held)
+		if held != "" {
+			return i18n.Err(
+				"fwupd está usando la tarjeta %[1]s y puede estar actualizándola. Cefiro no lo corta a medias, así que no ha escrito nada ni ha quitado ninguna partición. Espera a que termine y vuelve a generar el plan. "+stopIt.ES,
+				"fwupd is using the card at %[1]s and may be updating it. Cefiro does not cut it off halfway, so it has written nothing and removed no partitions. Wait for it to finish and create the plan again. "+stopIt.EN, held)
+		}
+		return &i18n.Error{Text: i18n.T(
+			"fwupd tiene una actualización en marcha y bloquea el apagado del equipo. Cefiro no lo corta a medias, así que no ha escrito nada ni ha quitado ninguna partición. Espera a que termine y vuelve a generar el plan. "+stopIt.ES,
+			"fwupd has an update in progress and is blocking shutdown. Cefiro does not cut it off halfway, so it has written nothing and removed no partitions. Wait for it to finish and create the plan again. "+stopIt.EN)}
 	}
 	j.active = active
 	if _, err := e.Command(stopFwupd); err != nil {

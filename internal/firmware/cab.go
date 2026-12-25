@@ -34,8 +34,11 @@ func readCab(b []byte) (files []file, err error) {
 		p += 4 + int(le.Uint16(b[36:]))
 	}
 	// Nothing is compressed, so what comes out cannot be larger than the file:
-	// more means entries that share data to exhaust the memory.
-	stored, listed := 0, 0
+	// more means entries that share data to exhaust the memory or CPU.
+	if p > len(b) || folders > len(b)/8 || folders > (len(b)-p)/(8+perFolder) || offset > len(b) || count > len(b)/16 {
+		return nil, errCab
+	}
+	stored, listed, totalBlocks := 0, 0, 0
 	contents := make([][]byte, folders)
 	for i := range contents {
 		at, blocks, method := int(le.Uint32(b[p:])), int(le.Uint16(b[p+4:])), le.Uint16(b[p+6:])
@@ -45,11 +48,17 @@ func readCab(b []byte) (files []file, err error) {
 				"Este .cab está comprimido y Cefiro solo lee los de LVFS, que no lo están. Descomprímelo y sube los .bin.",
 				"This .cab is compressed and Cefiro only reads the ones from LVFS, which are not. Unpack it and upload the .bin files.")
 		}
+		if totalBlocks += blocks; totalBlocks > len(b)/8 {
+			return nil, errCab
+		}
 		var data bytes.Buffer
 		for range blocks {
-			sum, size := le.Uint32(b[at:]), int(le.Uint16(b[at+4:]))
+			sum, size, uncomp := le.Uint32(b[at:]), int(le.Uint16(b[at+4:])), int(le.Uint16(b[at+6:]))
+			if uncomp != size {
+				return nil, errCab
+			}
 			from := at + 8 + perBlock
-			if sum != 0 && sum != cabSum(b[at+4:from], cabSum(b[from:from+size], 0)) {
+			if sum != 0 && sum != cabSum(b[at+4:at+8], cabSum(b[from:from+size], 0)) {
 				return nil, errCab
 			}
 			if stored += size; stored > len(b) {
@@ -66,7 +75,11 @@ func readCab(b []byte) (files []file, err error) {
 			return nil, errCab
 		}
 		offset += 16
-		end := offset + bytes.IndexByte(b[offset:], 0)
+		nul := bytes.IndexByte(b[offset:], 0)
+		if nul < 0 {
+			return nil, errCab
+		}
+		end := offset + nul
 		files = append(files, file{cleanName(string(b[offset:end])), contents[folder][start : start+size]})
 		offset = end + 1
 	}

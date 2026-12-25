@@ -197,7 +197,7 @@ func platformParams(e *env) []model.Check {
 			add(p, "«%s» fuerza el ahorro de energía en dispositivos que no lo admiten; el propio kernel avisa de que puede colgar el equipo.", "\"%s\" forces power saving on devices that do not support it; the kernel itself warns that it may hang the machine.")
 		case k == "drm.xe.force_probe":
 			add(p, "«%s» está mal escrito, y además no hace falta con estas tarjetas.", "\"%s\" is misspelled, and is not needed with these cards anyway.")
-		case isXe && plainName.MatchString(name) && !slices.Contains(xeParams, name) && !e.h.Exists("/sys/module/xe/parameters/"+name):
+		case isXe && plainName.MatchString(name) && !slices.Contains(xeParams, name) && e.h.Exists("/sys/module/xe/parameters") && !e.h.Exists("/sys/module/xe/parameters/"+name):
 			add(p, "«%s» no es un parámetro del driver xe, que lo ignora.", "\"%s\" is not a parameter of the xe driver, which ignores it.")
 		case k == "xe.force_probe" && !strings.Contains(v, "!"):
 			add(p, "«%s» no hace falta: el driver ya reconoce estas tarjetas.", "\"%s\" is not needed: the driver already recognises these cards.")

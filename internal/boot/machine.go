@@ -6,6 +6,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -221,18 +222,93 @@ func findLoader(h host.Host, info model.HostInfo) string {
 func entryFiles(h host.Host) []string {
 	for _, d := range []string{"/boot/loader/entries", "/efi/loader/entries", "/boot/efi/loader/entries"} {
 		if f := host.Glob(h, d, "*.conf"); len(f) > 0 {
-			return slices.DeleteFunc(f, func(p string) bool {
+			f = slices.DeleteFunc(f, func(p string) bool {
 				return strings.Contains(p, "rescue") || strings.Contains(p, "fallback")
 			})
+			slices.SortFunc(f, comparePathVer)
+			return f
 		}
 	}
 	return nil
+}
+
+// comparePathVer compares paths with natural numeric ordering (so 6.17 > 6.9).
+func comparePathVer(a, b string) int {
+	for i, j := 0, 0; i < len(a) || j < len(b); {
+		da := i < len(a) && a[i] >= '0' && a[i] <= '9'
+		db := j < len(b) && b[j] >= '0' && b[j] <= '9'
+		if da && db {
+			i0, j0 := i, j
+			for i < len(a) && a[i] >= '0' && a[i] <= '9' {
+				i++
+			}
+			for j < len(b) && b[j] >= '0' && b[j] <= '9' {
+				j++
+			}
+			na, _ := strconv.Atoi(a[i0:i])
+			nb, _ := strconv.Atoi(b[j0:j])
+			if na != nb {
+				if na < nb {
+					return -1
+				}
+				return 1
+			}
+			continue
+		}
+		if i >= len(a) {
+			return -1
+		}
+		if j >= len(b) {
+			return 1
+		}
+		if a[i] != b[j] {
+			if a[i] < b[j] {
+				return -1
+			}
+			return 1
+		}
+		i++
+		j++
+	}
+	return 0
 }
 
 func grubConfig(h host.Host) string {
 	for _, p := range []string{"/boot/grub/grub.cfg", "/boot/grub2/grub.cfg"} {
 		if h.Exists(p) {
 			return p
+		}
+	}
+	for _, d := range host.Glob(h, "/boot/efi/EFI", "*") {
+		if p := d + "/grub.cfg"; h.Exists(p) {
+			return p
+		}
+	}
+	return ""
+}
+
+func grubEnvOpts(h host.Host) string {
+	for _, p := range []string{"/boot/grub2/grubenv", "/boot/grub/grubenv"} {
+		for l := range strings.Lines(text(h, p)) {
+			if v, ok := strings.CutPrefix(strings.TrimRight(l, "\r\n"), "kernelopts="); ok {
+				return strings.TrimSpace(v)
+			}
+		}
+	}
+	return ""
+}
+
+func grubbyDefault(ctx context.Context, h host.Host) string {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	s, err := host.Output(ctx, h, host.Cmd{Name: "grubby", Args: []string{"--info=DEFAULT"}, OnHost: true, Safe: true, Timeout: 10 * time.Second})
+	if err != nil {
+		return ""
+	}
+	for l := range strings.Lines(s) {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "args="); ok {
+			return strings.Trim(strings.TrimSpace(v), `"`)
 		}
 	}
 	return ""
@@ -311,20 +387,36 @@ func (m *machine) nextLine() string {
 			return l
 		}
 	case "grub":
-		if l, ok := first(text(h, grubConfig(h)), grubLine); ok {
+		if !m.usesGrubby() {
+			if l, ok := first(text(h, grubConfig(h)), grubLine); ok {
+				return l
+			}
+		}
+	}
+	if m.usesGrubby() {
+		if l := grubbyDefault(m.ctx, h); l != "" {
 			return l
 		}
 	}
 	if m.loader != "grub" || m.usesGrubby() {
 		if f := entryFiles(h); len(f) > 0 {
 			if l, ok := first(text(h, f[len(f)-1]), entryLine); ok {
+				if strings.Contains(l, "$kernelopts") {
+					if opts := grubEnvOpts(h); opts != "" {
+						l = strings.TrimSpace(strings.ReplaceAll(l, "$kernelopts", opts))
+					}
+				}
 				return l
 			}
 		}
+		var parts []string
 		for _, p := range m.lineFiles() {
 			if l := plainLine(text(h, p)); l != "" {
-				return l
+				parts = append(parts, l)
 			}
+		}
+		if len(parts) > 0 {
+			return strings.Join(parts, " ")
 		}
 	}
 	return m.info.Cmdline

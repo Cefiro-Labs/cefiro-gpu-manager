@@ -356,7 +356,7 @@ func Provision(e *plan.Exec, g *model.GPU, want model.SRIOVConfig) error {
 	// xe publishes its files last. Without SR-IOV in the firmware they never come.
 	ready := func() bool {
 		p := detect(e.Host, g.BDF)
-		return pci.Driver(e.Host, g.BDF) == "xe" && host.ReadIntOr(e.Host, pci.Dev(g.BDF, "sriov_totalvfs"), 0) > 0 && (p.sched || p.locked)
+		return pci.Driver(e.Host, g.BDF) == "xe" && host.ReadIntOr(e.Host, pci.Dev(g.BDF, "sriov_totalvfs"), 0) > 0 && (p.sched || p.locked || (p.method == "debugfs" && !e.Host.Exists("/sys/kernel/debug/dri")))
 	}
 	if o := pci.Override(e.Host, g.BDF); (o == "" || o == "xe") && g.HWTotalVFs > 0 && !ready() {
 		e.Log("waiting for xe to be ready on %s", g.BDF)
