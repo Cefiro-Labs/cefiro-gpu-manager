@@ -49,12 +49,14 @@ func PlanApply(h host.Host, g *model.GPU, profile *model.Profile, want model.Tun
 	writesPower := pf != "" && slices.ContainsFunc(changes, func(c change) bool {
 		return slices.ContainsFunc(c.writes, func(w write) bool { return w.path == pf })
 	})
+	var applied *plan.Exec
 	for i, c := range changes {
 		s := c.step()
 		if i == 0 {
 			// From here on what is read is what these steps write.
 			run := s.Run
 			s.Run = func(e *plan.Exec) error {
+				applied = e
 				x.pause(g.BDF)
 				rawPower = read(h, g).power
 				return run(e)
@@ -83,6 +85,7 @@ func PlanApply(h host.Host, g *model.GPU, profile *model.Profile, want model.Tun
 	default:
 		p.Summary = i18n.T("Se aplica al momento, sin reiniciar y sin parar máquinas virtuales.", "It applies at once, without rebooting and without stopping virtual machines.")
 	}
+	p.Expect(fmt.Sprintf("%s %+v", pci.Driver(h, g.BDF), before))
 	p.Fingerprint = func() string { return fmt.Sprintf("%s %+v", pci.Driver(h, g.BDF), now()) }
 	p.OnFailure = func(e *plan.Exec) {
 		e.Log("going back to the previous values")
@@ -113,7 +116,16 @@ func PlanApply(h host.Host, g *model.GPU, profile *model.Profile, want model.Tun
 				c.Tuning = &want
 			}
 		})
-		return errors.Join(err, x.Settle(g.BDF))
+		if err != nil {
+			// Keep any rollback warnings in the job log.
+			if applied != nil {
+				x.pause(g.BDF)
+				defer x.resume(g.BDF)
+				p.OnFailure(applied)
+			}
+			return err
+		}
+		return x.Settle(g.BDF)
 	}
 	return p, nil
 }
@@ -417,7 +429,7 @@ func rows(st *model.TuningState, from, to values) []plan.Change {
 			i18n.T("Más velocidad punta, con más calor y consumo.", "More peak speed, with more heat and power."),
 			i18n.T("Menos velocidad punta, a cambio de menos calor y consumo.", "Less peak speed, in exchange for less heat and power."))
 		a, b := from.clocks[0].min, to.clocks[0].min
-		note := i18n.Text{}
+		var note i18n.Text
 		if b < a {
 			note = i18n.T("Puede gastar menos con cargas ligeras.", "It may use less power with light loads.")
 			if b == to.clocks[0].max {
@@ -511,6 +523,12 @@ func Provision(e *plan.Exec, g *model.GPU, want model.TuningConfig) error {
 	}
 	now := read(h, g)
 	for _, c := range diff(h, g, now, resolve(h, g, st, now, want, false)) {
+		// A weak manual curve is safe only while the driver guard is active.
+		if want.FanMode == "manual" && len(want.FanCurve) > 0 && speedAt(want.FanCurve, hot) < hotEnough &&
+			len(c.writes) > 0 && strings.Contains(c.writes[0].path, "/pwm") && host.ReadIntOr(h, guardFile(g.BDF), 0) != 1 {
+			errs = append(errs, i18n.Err("No se ha aplicado la curva del ventilador porque la protección térmica no está activa.", "The fan curve was skipped because thermal protection is not active."))
+			continue
+		}
 		e.Log("%s: %s", g.BDF, c.title.EN)
 		if err := c.apply(e); err != nil {
 			errs = append(errs, err)

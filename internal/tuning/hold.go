@@ -74,6 +74,7 @@ type hold struct {
 	last   time.Time
 	// asked and got are the last limit written and what the driver made of it.
 	asked, got int64
+	unchanged  int
 	failed     string
 }
 
@@ -258,7 +259,7 @@ func (x *Holder) set(bdf string, k *hold, watts, top float64) bool {
 		k.failed = "the power limit cannot be read"
 		return false
 	}
-	want := int64(math.Round(watts)) * 1e6
+	want := max(int64(1), int64(math.Round(watts))) * 1e6
 	inside := watts > k.floor && watts < top
 	if now == want || want == k.asked && now == k.got || inside && math.Abs(float64(now-want)) < holdLeast*top*1e6 {
 		k.failed = ""
@@ -269,9 +270,21 @@ func (x *Holder) set(bdf string, k *hold, watts, top float64) bool {
 	why := ""
 	if err != nil {
 		why, k.asked = err.Error(), 0
-	} else if k.got > 0 && k.got < want-1e6 {
+	} else if k.got <= 0 || k.got == now && math.Abs(float64(want-now)) > 1e6 {
+		// One acknowledged but ignored write is not evidence of a lower ceiling.
+		k.unchanged++
+		if k.unchanged >= 3 && k.got > 0 && k.got < want {
+			k.stock = float64(k.got) / 1e6
+			k.failed = ""
+			return true
+		}
+		k.asked = 0
+		k.failed = "the driver did not apply the power limit"
+		return false
+	} else if k.got > now && k.got < want-1e6 {
 		k.stock = float64(k.got) / 1e6 // the driver only trims above the value of the boot
 	}
+	k.unchanged = 0
 	if why != k.failed && why != "" {
 		log.Printf("%s: the power limit could not be set to hold the temperature / no se ha podido poner el límite de consumo para mantener la temperatura: %s", bdf, why)
 	}
