@@ -50,7 +50,7 @@ RUN mkdir -p /out/licenses \
 
 # The UI and the Go binary do not depend on the machine that builds them, so they
 # are built natively even when the target is another architecture.
-FROM --platform=$BUILDPLATFORM node:24-alpine AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
