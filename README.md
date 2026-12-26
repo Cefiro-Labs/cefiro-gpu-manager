@@ -114,6 +114,10 @@ docker run --rm -v "$PWD":/src -w /src golang:1.27-alpine go test ./...
 The code's architecture and conventions are in [AGENTS.md](AGENTS.md), the API in [docs/API.md](docs/API.md) and the
 design in [docs/DESIGN.md](docs/DESIGN.md).
 
+## Contributing & Security
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) for testing and submission requirements, and [CHANGELOG.md](CHANGELOG.md) for release notes. To report a security vulnerability privately, follow [SECURITY.md](SECURITY.md).
+
 ## License
 
 Cefiro GPU Manager is distributed under the [Apache License 2.0](LICENSE). The image includes software under other
