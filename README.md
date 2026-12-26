@@ -1,10 +1,25 @@
 <h1 align="center">
-  <img src="assets/icon.svg" alt="Cefiro GPU Manager icon" width="128" height="128">
+  <img src="assets/icon.svg" alt="Cefiro GPU Manager icon" width="96" height="96">
   <br>Cefiro GPU Manager
 </h1>
+
 <p align="center">
-  Firmware, partitions and monitoring for Intel Arc Pro B50, B60 and B70 on Linux, from your browser.
-  <br />
+  Firmware, SR-IOV partitions and monitoring for Intel Arc Pro B50, B60 and B70 on Linux, from your browser.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Cefiro-Labs/cefiro-gpu-manager/actions/workflows/checks.yml"><img src="https://img.shields.io/github/actions/workflow/status/Cefiro-Labs/cefiro-gpu-manager/checks.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI" alt="CI"></a>
+  <a href="https://github.com/Cefiro-Labs/cefiro-gpu-manager/releases/latest"><img src="https://img.shields.io/github/v/release/Cefiro-Labs/cefiro-gpu-manager?style=flat&logo=github&color=2563EB" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Cefiro-Labs/cefiro-gpu-manager?style=flat&color=0F766E" alt="License"></a>
+  <a href="go.mod"><img src="https://img.shields.io/github/go-mod/go-version/Cefiro-Labs/cefiro-gpu-manager?style=flat&logo=go&logoColor=white&color=00ADD8" alt="Go version"></a>
+  <img src="https://img.shields.io/badge/Svelte-FF3E00?style=flat&logo=svelte&logoColor=white" alt="Svelte">
+  <img src="https://img.shields.io/badge/Linux-6.17%2B-374151?style=flat&logo=linux&logoColor=white" alt="Linux 6.17+">
+  <a href="https://github.com/Cefiro-Labs/cefiro-gpu-manager/pkgs/container/cefiro-gpu-manager"><img src="https://img.shields.io/badge/GHCR-cefiro--gpu--manager-1D4ED8?style=flat&logo=docker&logoColor=white" alt="GHCR image"></a>
+</p>
+
+<p align="center">
+  <a href="https://gpu-manager.cefiro.io">Website</a>
+  ·
   <a href="#about">About</a>
   ·
   <a href="#install">Install</a>
@@ -66,7 +81,8 @@ docker compose logs cefiro-gpu-manager        # the first-start password is here
 Open `http://<host-ip>:8650`. When you want to make changes, set `CEFIRO_GPU_MANAGER_READONLY=0` in `.env` and run
 `docker compose up -d` again.
 
-**Whoever gets into this panel is root on your host**: the container is privileged. Don't expose it to the internet.
+> [!CAUTION]
+> **Whoever gets into this panel is root on your host**: the container is privileged. Never expose it directly to the internet.
 
 There is a [compose file for TrueNAS](deploy/truenas-compose.yaml), and each
 [release](https://github.com/Cefiro-Labs/cefiro-gpu-manager/releases/latest) has an installer without Docker.
