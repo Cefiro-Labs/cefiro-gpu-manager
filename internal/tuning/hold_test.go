@@ -441,7 +441,7 @@ func TestHoldThatCannotBe(t *testing.T) {
 		"in order":             {func(*oven) {}, ""},
 		"an impossible limit":  {func(o *oven) { o.Set(capFile, "560000000\n") }, "cannot watch it now"},
 		"a limit that is lost": {func(o *oven) { o.run(time.Minute); o.Set(capFile, "0\n"); o.run(time.Minute) }, "cannot watch it now"},
-		"no sensor":            {func(o *oven) { o.Remove("/sys/bus/pci/devices/" + bdf + "/hwmon/hwmon4/temp2_label") }, "cannot watch it now"},
+		"no sensor":            {func(o *oven) { o.Drop("/sys/bus/pci/devices/" + bdf + "/hwmon/hwmon4/temp2_label") }, "cannot watch it now"},
 		"writes that fail":     {func(o *oven) { o.OnWrite = func(string, string) error { return syscall.EIO }; o.run(time.Minute) }, "cannot lower the power"},
 		"one that failed, once": {func(o *oven) {
 			o.OnWrite = func(string, string) error { return syscall.EIO }
@@ -524,8 +524,8 @@ func TestHoldState(t *testing.T) {
 		ok   bool
 	}{
 		{"7.2", func(*rig) {}, true},
-		{"no power limit", func(r *rig) { r.Remove(capFile) }, false},
-		{"no sensor", func(r *rig) { r.Remove("/sys/bus/pci/devices/" + bdf + "/hwmon/hwmon4/temp2_label") }, false},
+		{"no power limit", func(r *rig) { r.Drop(capFile) }, false},
+		{"no sensor", func(r *rig) { r.Drop("/sys/bus/pci/devices/" + bdf + "/hwmon/hwmon4/temp2_label") }, false},
 	} {
 		r := newRig(t, "7.2", sim.Public41B50)
 		c.edit(r)

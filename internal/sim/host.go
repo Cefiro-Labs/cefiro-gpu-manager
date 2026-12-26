@@ -77,7 +77,8 @@ type Card struct {
 	Opt CardOptions
 	BDF string
 
-	mu sync.Mutex
+	mu      sync.Mutex
+	writing sync.Mutex // at most one simulated update per card
 	// Running is what the card runs; Flash what its memory holds.
 	Running, Flash Firmware
 	Driver         string
@@ -186,6 +187,7 @@ func (h *Host) atLeast(major, minor int) bool {
 // Reboot restarts the machine: new FWDATA and option ROMs start running. Only a
 // cold boot, with the power removed, starts new FW code. The persistent files stay.
 func (h *Host) Reboot(cold bool) {
+	h.PowerVMs(false)
 	for _, c := range h.Cards {
 		c.mu.Lock()
 		code := c.Running.Code
@@ -305,6 +307,9 @@ func (h *Host) bind(bdf, driver string) error {
 func (h *Host) unbind(bdf string) error {
 	c, n := h.Card(bdf)
 	if c == nil {
+		return errNoDev
+	}
+	if !h.Exists(c.real(bdf) + "/driver") {
 		return errNoDev
 	}
 	if h.held(bdf) {

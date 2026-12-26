@@ -195,6 +195,10 @@ func (h *Host) flash(ctx context.Context, cmd host.Cmd, k *Card, part string, im
 	fail := func(format string, a ...any) (host.Result, error) {
 		return host.Result{Code: 1, Stderr: "Error: " + fmt.Sprintf(format, a...) + "\n"}, nil
 	}
+	if !k.writing.TryLock() {
+		return fail("device busy")
+	}
+	defer k.writing.Unlock()
 	want := map[string]model.Component{"fw": model.FWCode, "fw-data": model.FWData, "oprom-code": model.OpromCode, "oprom-data": model.OpromData}[part]
 	if img.Component != want {
 		return fail("The image is of another type")
