@@ -163,27 +163,31 @@ func (w *Watcher) PlanDriver(id string) (*plan.Plan, error) {
 		Commands: []string{"curl -fL -o " + host.Quote(w.kept(d)) + " " + d.url, "echo '" + d.sum + "  " + w.kept(d) + "' | " + tool + " -c"},
 		Run: func(e *plan.Exec) error {
 			if w.o.Demo {
-				return os.WriteFile(w.kept(d), []byte(pretended), 0o600)
-			}
-			err := w.o.Client.Save(e.Ctx, fetch.File{URL: d.url, From: origin.IntelHost, Bytes: d.bytes, Exact: true, Sum: d.sum}, part, e)
-			if err != nil {
+				if err := os.WriteFile(part, []byte(pretended), 0600); err != nil {
+					return err
+				}
+			} else if err := w.o.Client.Save(e.Ctx, fetch.File{URL: d.url, From: origin.IntelHost, Bytes: d.bytes, Exact: true, Sum: d.sum}, part, e); err != nil {
 				return err
 			}
-			return os.Rename(part, w.kept(d))
+			w.driversMu.Lock()
+			defer w.driversMu.Unlock()
+			if err := os.Rename(part, w.kept(d)); err != nil {
+				return err
+			}
+			return w.edit(func(m *memory) {
+				delete(m.Tries, d.id)
+				m.Dropped = slices.DeleteFunc(m.Dropped, func(x string) bool { return x == d.id })
+			})
 		},
 	})
 	p.Finally = func(*plan.Exec) { os.Remove(part) }
-	p.OnSuccess = func() error {
-		return w.edit(func(m *memory) {
-			delete(m.Tries, d.id)
-			m.Dropped = slices.DeleteFunc(m.Dropped, func(x string) bool { return x == d.id })
-		})
-	}
 	return p, nil
 }
 
 // Drop deletes a driver, which does not come back by itself.
 func (w *Watcher) Drop(id string) error {
+	w.driversMu.Lock()
+	defer w.driversMu.Unlock()
 	d := w.find(id)
 	if d == nil || !w.has(d) {
 		return errNoDriver

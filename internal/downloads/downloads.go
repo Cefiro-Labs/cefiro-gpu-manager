@@ -60,7 +60,8 @@ type Options struct {
 
 // Watcher does it.
 type Watcher struct {
-	o Options
+	driversMu sync.Mutex // publication and forgetting must commit in the same order
+	o         Options
 	// wake is for the one that looks, work tells the one that downloads that there may be
 	// something, and stir makes it see again whether what it is downloading is welcome.
 	wake, work, stir chan struct{}

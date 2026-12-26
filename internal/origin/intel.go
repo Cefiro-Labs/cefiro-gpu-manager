@@ -118,16 +118,16 @@ func (d *download) installers(pro bool) (list []Installer) {
 
 // build is the number people know the driver by.
 func (d *download) build() string {
-	versions := []string{d.Version}
-	for _, c := range d.Components {
+	for i := len(d.Components) - 1; i >= 0; i-- {
+		c := d.Components[i]
 		if c.Category == "Graphics" {
-			versions = append([]string{c.Version}, versions...)
+			if m := driverBuild.FindStringSubmatch(c.Version); m != nil {
+				return m[1]
+			}
 		}
 	}
-	for _, v := range versions {
-		if m := driverBuild.FindStringSubmatch(v); m != nil {
-			return m[1]
-		}
+	if m := driverBuild.FindStringSubmatch(d.Version); m != nil {
+		return m[1]
 	}
 	return ""
 }

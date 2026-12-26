@@ -216,12 +216,12 @@ func (c *Client) Range(address string, from Hosts, rest time.Duration) func(ctx 
 				continue
 			}
 			if res.StatusCode != http.StatusPartialContent {
+				last = told(refusal(res))
 				res.Body.Close()
 				cancel()
 				if res.StatusCode == http.StatusOK { // it would send it whole
 					return nil, permanent{errors.New("the server does not give parts of the file")}
 				}
-				last = told(refusal(res))
 				var p permanent
 				if errors.As(last, &p) || errors.Is(last, ErrRefused) {
 					return nil, last
@@ -268,6 +268,8 @@ type Report interface {
 // Save downloads a file with a single connection, and goes on from where it was when that
 // is cut. What is left when it fails is of no use.
 func (c *Client) Save(ctx context.Context, x File, to string, say Report) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Hour)
+	defer cancel()
 	say.Log("GET %s", x.URL)
 	f, err := os.OpenFile(to, os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600)
 	if err != nil {
