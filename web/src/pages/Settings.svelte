@@ -79,6 +79,7 @@
       {#if audit.value.length > 6}
         <p class="more-audit"><button class="link small" onclick={() => (allAudit = !allAudit)}>{allAudit ? t('Ver menos', 'Show fewer') : t(`Ver los ${audit.value.length} cambios`, `See all ${audit.value.length} changes`)}</button></p>
       {/if}
+    {:else if audit.loading}<p role="status" class="small muted">{t('Cargando historial…', 'Loading history…')}</p>
     {:else if !audit.error}<p class="small muted">{t('Sin cambios todavía', 'No changes yet')}</p>{/if}
   </section>
 
@@ -107,7 +108,7 @@
       </Help></span>
     </div>
     {#if unfit}<div id="unfit"><Notice level="danger" title={t('Pon un número entero de 0 a 120. Con 0 no hay aviso.', 'Enter a whole number from 0 to 120. With 0 there is no warning.')} /></div>{/if}
-    <div class="row foot"><button class="btn" onclick={save}>{t('Guardar', 'Save')}</button>{#if saved && saved === JSON.stringify(settings)}<span class="muted small" role="status">{t('Guardado', 'Saved')}</span>{/if}</div>
+    <div class="row foot"><button class="btn primary" disabled={!config.value} onclick={save}>{t('Guardar', 'Save')}</button>{#if saved && saved === JSON.stringify(settings)}<span class="muted small" role="status">{t('Guardado', 'Saved')}</span>{/if}</div>
   </section>
 
   <div class="pair">

@@ -41,6 +41,20 @@ docker run --rm -p 8650:8650 -e CEFIRO_GPU_MANAGER_DEMO=1 ghcr.io/cefiro-labs/ce
 Open <http://localhost:8650>. It is a simulated host with a golden B50 split among three machines and a B60. To see it as on
 your system, replace the `1` with `proxmox`, `truenas`, `unraid`, `debian`, `fedora`, `suse` or `arch`.
 
+## Getting around the panel
+
+- The header shows the host and, on pages for a single card, its model and PCI address. If you have more than one
+  card, select one in the header. **Demo** identifies a simulated host. On small screens, open the menu to see the host.
+  Use **History and settings** to change the language and theme. On large screens you can also do this in the header.
+  The first press of Tab lets you skip to the content.
+- **Overview** lists failures before warnings. Select a row to open the relevant section for the affected card.
+  **Diagnostics** has the full list. When there is room, the live figures include charts for the last five minutes,
+  each with its own scale. When names do not fit in the memory bar, they appear in a legend.
+- In **Monitor → Readings**, choose a period and use the pointer or the left and right arrow keys on a chart to
+  inspect its values. Escape closes the details. Select a name in the legend to see just that series and select
+  it again to see them all. Open **Logs** to read system messages.
+- Before applying a plan, check the host and, where applicable, the card's PCI address in the plan header.
+
 ## Install it
 
 You need Linux 6.17 or later to split the card (7.1 or later is the most comfortable). Red Hat and the systems derived from it
@@ -85,7 +99,7 @@ page says so, and everything else works.
 |---|---|
 | `CEFIRO_GPU_MANAGER_READONLY=1` | Look without being able to change anything. A value that is not understood counts as `1`; to turn it off, `0` or empty |
 | `CEFIRO_GPU_MANAGER_PASSWORD` | Set the password (10 characters or more). It only counts when its value changes: if you change the password later in the web page, that one stands. If you forget it, put another value here or delete `auth.json` from the data folder, and restart Cefiro |
-| `CEFIRO_GPU_MANAGER_DOWNLOADS` | What to do about downloads until you choose it in the web page: `auto` (the default), `notify` (only tells you) or `off` (asks nobody) |
+| `CEFIRO_GPU_MANAGER_DOWNLOADS` | Until you change it in the panel, the download mode can be `auto` (auto-download, the default), `notify` (notify only) or `off` (disabled) |
 | `CEFIRO_GPU_MANAGER_LISTEN` | Address and port, `:8650` by default |
 | `CEFIRO_GPU_MANAGER_HOSTS` | Additional DNS names for the panel, separated by commas, without ports. For example, `gpu.example.test,gpu.lan` |
 | `CEFIRO_GPU_MANAGER_TLS=1` | HTTPS; uses `tls.crt` and `tls.key` from the data folder, or creates them if neither is there |
@@ -105,8 +119,9 @@ page says so, and everything else works.
   retry the copy. Check the boot settings before restarting. A failed job can have changed the running card.
 - **Cooling at startup.** If a saved fan curve needs thermal protection, Cefiro skips that curve when it cannot
   confirm that the protection is active. Recovery mode also suspends automatic temperature control.
-- **Editing partitions.** Changing the normal turn preserves unlimited turns. Redistribute memory if a new
-  partition has none. A job finished in another tab leaves your draft in place.
+- **Editing partitions.** Changing the normal turn preserves unlimited turns. In that case, one machine can keep
+  the others from using the GPU. Cefiro warns you and omits the time shares and estimated worst-case wait.
+  Redistribute memory if a new partition has none. A job finished in another tab leaves your draft in place.
 
 - **What goes out to the internet.** With downloads on, Cefiro asks `cdn.fwupd.org` (LVFS) once a day, and downloads from
   `fwupd.org` and `downloadmirror.intel.com`. Those servers see the IP address of your connection and the version of

@@ -51,7 +51,7 @@
   }
 </script>
 
-<Dialog title={tx(job.title)} onclose={() => (app.openJob = '')}>
+<Dialog title={tx(job.title)} context={job.gpu} onclose={() => (app.openJob = '')}>
   {#if job.status === 'done'}
     <Notice level="ok" title={t('Hecho', 'Done')}>
       {#if !job.afterDo?.length}<p>{t('No hace falta nada más.', 'Nothing else is needed.')}</p>{/if}

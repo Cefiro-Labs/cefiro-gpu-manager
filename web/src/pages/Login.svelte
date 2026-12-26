@@ -42,7 +42,7 @@
 <header><Logo size={36} /></header>
 <main>
   <div class="band"><Fins /></div>
-  <form class="stack" onsubmit={submit}>
+  <form class="stack panel" onsubmit={submit}>
     <h1>{t('Iniciar sesión', 'Log in')}</h1>
     <label class="stack tight">
       <strong>{t('Contraseña', 'Password')}</strong>
@@ -76,6 +76,7 @@
     isolation: isolate;
     display: grid;
     place-items: center;
+    grid-template-columns: minmax(0, 1fr);
     min-height: calc(100dvh - 68px);
     padding: 32px 16px 64px;
     overflow: hidden;
@@ -88,7 +89,8 @@
     height: 160px;
   }
   form {
-    width: min(424px, 100%);
+    width: min(456px, 100%);
+    padding: clamp(18px, 5vw, 32px);
     gap: 24px;
   }
   .field,
@@ -106,7 +108,7 @@
     padding-left: 28px;
   }
   code {
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   @media (max-width: 640px) {
     header {

@@ -983,6 +983,9 @@ ui('monitor: a period that cannot be read does not keep the charts of the one be
   await p.getByRole('button', { name: '6 h' }).click()
   await seen(p.getByText('No se pudo leer el historial'))
   await until(() => p.locator('main figure').count(), 0)
+  delete f.answers[`GET gpus/${b50}/history`]
+  await p.getByRole('button', { name: '5 min', exact: true }).click()
+  await seen(p.locator('main figure svg'))
 })
 
 ui('closing the window of a running change gives the focus back to its bar', 'overview', async (p, f) => {
@@ -1564,7 +1567,7 @@ ui('firmware: with no recommended profile it opens on the first one', 'firmware'
   await until(() => p.locator('.choices input').first().isChecked(), true)
   assert.equal(await p.locator('.choices').getByText('Recomendada').count(), 0)
   await p.goto(`${f.url}/#/overview`)
-  await seen(panel(p).getByText('3 actualizaciones que no quitan nada'))
+  await seen(panel(p).getByText('3 actualizaciones sin pérdidas previstas'))
 }, unadvised)
 
 /** The page of the logs, with whatever the test changes in what the server says of them. */
@@ -1694,7 +1697,7 @@ ui('overview: updates that may take something away are not said to take nothing'
   await seen(panel(p).getByText('3 actualizaciones', { exact: true }))
 }, updates('Con la nueva es posible el freno a 60 °C; con la tuya no se ha visto'))
 ui('overview: updates that take nothing away say so', 'overview', async (p) => {
-  await seen(panel(p).getByText('3 actualizaciones que no quitan nada', { exact: true }))
+  await seen(panel(p).getByText('3 actualizaciones sin pérdidas previstas', { exact: true }))
 }, updates(''))
 
 ui('monitor: a temperature that has frozen says so on its chart, and nothing is in the way', 'monitor', async (p, f) => {
@@ -2281,8 +2284,8 @@ ui('downloads: what Cefiro does by itself is chosen there', 'downloads', async (
   await until(() => f.seen.findLast((q) => q.method === 'PUT')?.body, { intelNews: true })
   with_(() => ({ mode: 'off' }))(f)
   f.send('downloads', {})
-  await seen(p.getByText('Cefiro no pregunta a nadie'))
-  assert.equal(await p.getByRole('button', { name: 'No mirar' }).getAttribute('aria-pressed'), 'true')
+  await seen(p.getByText('La búsqueda automática está desactivada'))
+  assert.equal(await p.getByRole('button', { name: 'Desactivado' }).getAttribute('aria-pressed'), 'true')
 })
 
 const linked = (link) => with_((d) => ({ drivers: d.drivers.map((x, i) => (i ? x : { ...x, link })) }))
@@ -2359,7 +2362,9 @@ ui('partitions: another tab finishing a split keeps the local draft', 'partition
 })
 
 ui('partitions: changing the normal turn preserves unlimited turns', 'partitions', async (p, f) => {
-  await p.getByText('Ajuste fino de los turnos').click()
+  await seen(p.getByText('Hay turnos sin límite'))
+  await p.getByText('Ajuste fino de los turnos', { exact: true }).click()
+  assert.equal(await p.getByText('Espera máxima:').count(), 0)
   await p.locator('select[aria-describedby=why-pace]').selectOption('4')
   f.answers['POST plans'] = () => plan({ kind: 'sriov.apply' })
   await review(p).click()
@@ -2381,3 +2386,76 @@ ui('partitions: repeated blocking notices still explain every empty partition', 
   assert.equal(await p.getByText(/Falta memoria en la partición/).count(), 2)
   assert.equal(await p.getByRole('button', { name: 'No se puede aplicar todavía' }).isDisabled(), true)
 })
+
+ui('overview: a failure beyond the first five findings comes first and opens the affected card', 'overview', async (p, f) => {
+  const rows = p.locator('.findings li')
+  await until(() => rows.count(), 5)
+  await seen(p.getByRole('link', { name: 'Ver los 6 avisos' }))
+  await seen(rows.first().getByText('Revisar el reparto'))
+  await rows.first().getByRole('link').click()
+  await seen(p.locator('.cards [aria-pressed=true]').getByText(f.state.gpus[1].bdf.slice(5)))
+}, { setup: (f) => {
+  cards(2)(f)
+  f.answers['GET doctor'] = () => Array.from({ length: 6 }, (_, i) => ({
+    id: String(i), status: i === 5 ? 'fail' : 'warn', title: x(i === 5 ? 'Revisar el reparto' : 'Aviso'),
+    gpu: f.state.gpus[1].bdf, page: 'partitions',
+  }))
+} })
+
+ui('overview: a failed diagnosis never gives an all-clear', 'overview', async (p) => {
+  await seen(p.getByText('No se pudo completar el diagnóstico'))
+  await seen(p.getByText('Lectura interrumpida', { exact: false }))
+  assert.equal(await p.getByText(/funcionan? y no hay nada pendiente/).count(), 0)
+}, { setup: (f) => { f.answers['GET doctor'] = () => new Reply(500, { error: x('Lectura interrumpida') }) } })
+
+ui('overview: long partition labels remain readable on a phone', 'overview', async (p) => {
+  await seen(panel(p).locator('.legend').getByText(/transcodificacion-del-salon/))
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+}, { ...phone, setup: (f) => { f.state.gpus[0].vfs[1].label = 'transcodificacion-del-salon' } })
+
+ui('overview: a trend keeps gaps in the history and disappears when readings stop', 'overview', async (p, f) => {
+  past(f, (h) => { h.series = { 'engine.render': [12, 25, null, null, null, 44, 55] } })
+  f.send('sample', reading('live', { engines: [{ class: 'render', pct: 74 }] }))
+  const card = panel(p)
+  await seen(card.getByText('Gráficas de los últimos 5 min'))
+  await until(() => card.locator('.trend path[stroke]').count(), 2)
+  assert.equal((await figuresOf(p))[0], '74 %')
+  f.send('sample', reading('silent'))
+  await until(() => card.locator('.trend').count(), 0)
+  assert.equal((await figuresOf(p))[0], '–')
+})
+
+ui('a keyboard user can skip navigation and change language without losing a draft or card context', 'partitions', async (p, f) => {
+  await p.keyboard.press('Tab')
+  await seen(p.locator('.skip:focus'))
+  await p.keyboard.press('Enter')
+  await seen(p.locator('main:focus'))
+  await p.getByLabel('Añadir una').click()
+  await p.getByRole('button', { name: 'Cambiar idioma a inglés' }).click()
+  await seen(p.getByRole('heading', { name: 'Partitions', exact: true }))
+  assert.equal(await count(p), '4')
+  await seen(p.locator('.single').getByText(b50.slice(5)))
+  await p.getByRole('button', { name: 'Switch language to Spanish' }).click()
+  f.answers['POST plans'] = () => plan({ kind: 'sriov.apply' })
+  await review(p).click()
+  await seen(p.locator('dialog').getByText([f.state.host.hostname, b50].join(' · ')))
+}, { setup: cards(1) })
+
+ui('monitor: arrow keys inspect readings and Escape dismisses them on a narrow screen', 'monitor', async (p) => {
+  const plot = p.locator('.plot').first()
+  await plot.locator('svg').first().press('ArrowLeft')
+  await seen(plot.locator('.tip'))
+  await p.keyboard.press('Escape')
+  await until(() => plot.locator('.tip').count(), 0)
+}, phone)
+
+ui('partitions: no time estimates with an unlimited host timeout or driver-controlled scheduling', 'partitions', async (p, f) => {
+  const split = p.getByRole('group', { name: 'Parte del tiempo de GPU' })
+  const warning = p.getByText('Hay turnos sin límite')
+  await seen(warning)
+  assert.equal(await split.count(), 0)
+  f.change((s) => { s.gpus[0].sriov.canSched = false })
+  await seen(p.getByText('El driver gestiona los turnos.', { exact: false }))
+  assert.equal(await warning.count(), 0)
+  assert.equal(await split.count(), 0)
+}, { setup: (f) => { f.state.gpus[0].sriov.pfTimeoutUs = 0 } })

@@ -219,6 +219,20 @@
     { name: t('Registros', 'Logs'), href: '#/monitor/logs', here: app.tab === 'logs' },
   ]}
 >
+  {#snippet controls()}
+    {#if app.tab !== 'logs'}
+      <div class="bar">
+        <div class="segmented" role="group" aria-label={t('Periodo', 'Period')}>
+          {#each ranges as r (r.m)}<button aria-pressed={minutes === r.m} onclick={() => (minutes = r.m)}>{r.name}</button>{/each}
+        </div>
+        <Help about={t('Las líneas de las gráficas', 'The lines of the charts')}>
+          <p>{t('Cada punto es la media de sus vecinos. Usa el puntero o las flechas del teclado para ver los valores. Pulsa una serie para aislarla y vuelve a pulsarla para verlas todas.', 'Every point is the average of its neighbours. Use the pointer or arrow keys to inspect readings. Select a series to isolate it and select it again to show all series.')}</p>
+          <p>{t('Mientras la tarjeta descansa se leen menos los sensores, para no impedirle que baje el consumo. Si está dormida no se leen: el uso sale como 0 y las demás cifras como «–» hasta que vuelva a trabajar.', 'While the card rests, the sensors are read less often, so as not to keep it from saving power. If it is asleep they are not read at all: the load shows as 0 and the other figures as “–” until it works again.')}</p>
+          {#if marks.length && sections.length}<p>{t('Las líneas verticales de puntos son cambios, avisos y VM que arrancan o se apagan.', 'The vertical dotted lines are changes, warnings and VMs that start or stop.')} <a href="#/monitor/logs">{t('Ver en Registros', 'See them in Logs')}</a></p>{/if}
+        </Help>
+      </div>
+    {/if}
+  {/snippet}
   {#if app.tab === 'logs'}
     <LogView />
   {:else}
@@ -250,16 +264,6 @@
   {#if error}<Notice level="danger" title={error} />{/if}
 
   {#if history}
-    <div class="bar">
-      <div class="segmented" role="group" aria-label={t('Periodo', 'Period')}>
-        {#each ranges as r (r.m)}<button aria-pressed={minutes === r.m} onclick={() => (minutes = r.m)}>{r.name}</button>{/each}
-      </div>
-      <Help about={t('Las líneas de las gráficas', 'The lines of the charts')}>
-        <p>{t('Cada punto es la media de sus vecinos. Al pasar por encima se lee entre qué valores se ha movido.', 'Every point is the average of its neighbours. Pointing at one tells between which values it has moved.')}</p>
-        <p>{t('Mientras la tarjeta descansa se leen menos los sensores, para no impedirle que baje el consumo. Si está dormida no se leen: el uso sale como 0 y las demás cifras como «–» hasta que vuelva a trabajar.', 'While the card rests, the sensors are read less often, so as not to keep it from saving power. If it is asleep they are not read at all: the load shows as 0 and the other figures as “–” until it works again.')}</p>
-        {#if marks.length && sections.length}<p>{t('Las líneas verticales de puntos son cambios, avisos y VM que arrancan o se apagan.', 'The vertical dotted lines are changes, warnings and VMs that start or stop.')} <a href="#/monitor/logs">{t('Ver en Registros', 'See them in Logs')}</a></p>{/if}
-      </Help>
-    </div>
     {#each sections as x (x.id)}
       <section class="group" aria-labelledby="m-{x.id}">
         <h2 id="m-{x.id}">{x.title}</h2>
@@ -272,6 +276,8 @@
     {:else}
       <p class="muted">{t('Todavía no hay lecturas de este periodo', 'There are no readings for this period yet')}</p>
     {/each}
+  {:else if !error}
+    <p role="status" class="muted">{t('Cargando mediciones…', 'Loading readings…')}</p>
   {/if}
 
   {#if s?.clients?.length}
@@ -295,15 +301,35 @@
 <style>
   .bar {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 8px 12px;
+    gap: 12px;
+    padding-bottom: 8px;
+  }
+  @container page (max-width: 620px) {
+    .bar {
+      padding-bottom: 0;
+    }
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      flex: 1;
+    }
+    .segmented button {
+      padding-inline: 2px;
+    }
+  }
+  @container page (max-width: 380px) {
+    .segmented {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
   .group {
     display: grid;
     gap: 12px;
-    margin-top: 8px;
     grid-template-columns: minmax(0, 1fr);
+  }
+  .group + .group {
+    margin-top: 8px;
   }
   /* A row is always full: as many columns as charts, or half of them. */
   .grid {

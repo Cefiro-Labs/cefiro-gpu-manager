@@ -15,7 +15,7 @@
     [
       { status: 'fail', title: t('Hay que arreglarlo', 'Needs fixing'), icon: 'fail' },
       { status: 'warn', title: t('Conviene revisar', 'Worth a look'), icon: 'warn' },
-      { status: 'info', title: t('Bueno saberlo', 'Good to know'), icon: 'info' },
+      { status: 'info', title: t('Información adicional', 'Additional information'), icon: 'info' },
       { status: 'ok', title: t('Comprobado', 'Checked'), icon: 'ok' },
     ].map((g) => ({ ...g, list: merge((checks.value ?? []).filter((c) => c.status === g.status)) })) as Group[],
   )
@@ -97,8 +97,8 @@
   {#snippet actions()}
     <button class="btn small" disabled={checks.loading} onclick={() => checks.reload()}><Icon name="refresh" /> {checks.loading ? t('Comprobando…', 'Checking…') : t('Comprobar otra vez', 'Check again')}</button>
     <span class="row report-btn">
-      <a class="btn small" href="/api/bundle" download><Icon name="down" /> {t('Informe para pedir ayuda', 'Report to ask for help')}</a>
-      <Help about={t('Informe para pedir ayuda', 'Report to ask for help')} text={t('Es un .zip sin nombre del equipo, direcciones, números de serie ni nombres de tus máquinas. Revísalo antes de publicarlo.', 'It is a .zip without host name, addresses, serial numbers or the names of your machines. Look through it before posting it.')} />
+      <a class="btn small" href="/api/bundle" download><Icon name="down" /> {t('Descargar informe', 'Download report')}</a>
+      <Help about={t('Descargar informe', 'Download report')} text={t('Es un .zip sin nombre del equipo, direcciones, números de serie ni nombres de tus máquinas. Revísalo antes de publicarlo.', 'It is a .zip without host name, addresses, serial numbers or the names of your machines. Look through it before posting it.')} />
     </span>
   {/snippet}
   {#if checks.error}<Notice level="danger" title={checks.error} />{/if}

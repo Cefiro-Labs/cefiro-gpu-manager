@@ -3,7 +3,7 @@
   import { MediaQuery } from 'svelte/reactivity'
   import { app, type Page } from './lib/app.svelte'
   import { num, pageName } from './lib/format'
-  import { t, tx } from './lib/i18n.svelte'
+  import { lang, t, tx } from './lib/i18n.svelte'
   import { cardModel, memorySplit } from './lib/vf'
   import { theme } from './lib/theme.svelte'
   import Boot from './pages/Boot.svelte'
@@ -33,6 +33,7 @@
   const narrow = new MediaQuery('max-width: 860px')
   /** The menu covers the page. Never only "open": it stays so if the window grows. */
   const menu = $derived(open && narrow.current)
+  let content = $state<HTMLElement>()
   let burger = $state<HTMLButtonElement>()
   let strip = $state<HTMLElement>()
   let head = $state(0)
@@ -49,6 +50,7 @@
   }
   $effect(() => {
     void app.page
+    void narrow.current
     untrack(close)
   })
   // With several cards their row scrolls: the chosen one has to be in sight, also once the
@@ -82,8 +84,15 @@
   <main class="wait"><p role="status">{app.error || t('Leyendo la tarjeta…', 'Reading the card…')}</p></main>
 {:else}
   <div class="shell" style:--head="{head}px">
+    <button class="btn skip" onclick={() => content?.focus()} disabled={menu}>{t('Saltar al contenido', 'Skip to content')}</button>
     <header class="top" bind:offsetHeight={head}>
       <div class="brand"><a href="#/overview" aria-label="Cefiro GPU Manager" onclick={close}><Logo /></a></div>
+      {#if app.state.host.hostname}
+        <div class="host" title={app.state.host.hostname}>
+          <Icon name="server" size={18} />
+          <span>{app.state.host.hostname}</span>
+        </div>
+      {/if}
       <div class="scope">
         {#if perCard && app.state.gpus.length > 1}
           <div class="segmented cards" bind:this={strip} role="group" aria-label={t('Tarjeta', 'Card')}>
@@ -95,18 +104,26 @@
               </button>
             {/each}
           </div>
+        {:else if perCard && app.gpu}
+          <div class="single"><strong>{app.gpu.model}</strong> <span class="mono muted">{app.gpu.bdf.slice(5)}</span></div>
         {/if}
       </div>
       <div class="tools">
-        {#if app.readOnly}
-          <span title={t('Puedes verlo todo y revisar los planes, pero no cambiar nada en el equipo.', 'You can see everything and review plans, but not change anything on the machine.')}><Pill tone="warn"><Icon name="lock" size={14} />{t('Solo lectura', 'Read-only')}</Pill></span>
+        {#if app.session?.simulated}
+          <span class="demo" title={t('Equipo simulado', 'Simulated machine')}>Demo</span>
         {/if}
+        {#if app.readOnly}
+          <span class="read-only" title={t('Puedes verlo todo y revisar los planes, pero no cambiar nada en el equipo.', 'You can see everything and review plans, but not change anything on the machine.')}><Pill tone="warn"><Icon name="lock" size={14} />{t('Solo lectura', 'Read-only')}</Pill></span>
+        {/if}
+        <button class="btn quiet small language" onclick={() => lang.set(lang.value === 'es' ? 'en' : 'es')} aria-label={t('Cambiar idioma a inglés', 'Switch language to Spanish')} title={t('Switch to English', 'Cambiar a español')}>
+          <Icon name="globe" size={17} />{lang.value.toUpperCase()}
+        </button>
         <button class="btn quiet small square look" onclick={() => theme.set(theme.dark ? 'light' : 'dark')} aria-label={theme.dark ? t('Usar el tema claro', 'Use the light theme') : t('Usar el tema oscuro', 'Use the dark theme')}><Icon name={theme.dark ? 'sun' : 'moon'} size={18} /></button>
-        <button class="btn quiet small square burger" bind:this={burger} aria-expanded={open} aria-label={t('Menú', 'Menu')} onclick={() => (open = !open)} onkeydown={(e) => e.repeat && e.key === 'Enter' && e.preventDefault()}><Icon name={open ? 'close' : 'menu'} size={20} /></button>
+        <button class="btn quiet small square burger" bind:this={burger} aria-expanded={menu} aria-controls="sections" aria-label={t('Menú', 'Menu')} onclick={() => (open = !open)} onkeydown={(e) => e.repeat && e.key === 'Enter' && e.preventDefault()}><Icon name={open ? 'close' : 'menu'} size={20} /></button>
       </div>
     </header>
 
-    <aside class={{ open }}>
+    <aside id="sections" class={{ open: menu }}>
       <nav aria-label={t('Secciones', 'Sections')}>
         {#each nav as group, i (i)}
           <div role="group" aria-labelledby="nav-{i}">
@@ -118,12 +135,13 @@
         {/each}
       </nav>
       <p class="about">
-        <Logo size={18} name={false} />
-        <span class="mono muted"><span class="visually-hidden">{t('Versión', 'Version')} </span>{app.state.version}</span>
+        {#if app.state.host.hostname}<strong>{app.state.host.hostname}</strong>{/if}
+        <span class="small">{app.state.host.osName}</span>
+        <span class="mono">Cefiro {app.state.version}</span>
       </p>
     </aside>
 
-    <main inert={menu}>
+    <main inert={menu} bind:this={content} tabindex="-1">
       <!-- Said in sight, wherever the button that failed was. -->
       <div class="stack banners now" bind:offsetHeight={said}>
         {#if !app.online}<Notice level="warn" title={t('Sin conexión con Cefiro. Reintentando…', 'Connection to Cefiro lost. Trying again…')} />{/if}
@@ -179,9 +197,23 @@
     padding: 24px;
     color: var(--ink-2);
   }
+  .skip {
+    position: fixed;
+    top: 8px;
+    left: 8px;
+    z-index: 6;
+    transform: translateY(-150%);
+  }
+  .skip:focus {
+    transform: none;
+  }
+  main:focus {
+    outline: none;
+  }
   .shell {
+    --rail: 236px;
     display: grid;
-    grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-columns: var(--rail) minmax(0, 1fr);
     grid-template-rows: var(--top) 1fr;
     min-height: 100dvh;
   }
@@ -192,7 +224,7 @@
     top: 0;
     display: flex;
     align-items: center;
-    gap: 24px;
+    gap: 20px;
     height: var(--top);
     padding-right: 24px;
     border-bottom: 1px solid var(--line);
@@ -202,13 +234,40 @@
     flex: none;
     display: flex;
     align-items: center;
-    width: 232px;
+    width: var(--rail);
     height: 100%;
     padding: 0 20px;
     border-right: 1px solid var(--line);
   }
   .brand a {
     text-decoration: none;
+  }
+  .host,
+  .single {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .host {
+    max-width: min(20vw, 260px);
+    min-width: 0;
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+  .host span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .host + .scope:not(:empty) {
+    padding-left: 20px;
+    border-left: 1px solid var(--line);
+  }
+  .single {
+    min-height: 28px;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    overflow-wrap: anywhere;
   }
   .scope {
     flex: 1 1 0;
@@ -230,6 +289,10 @@
     text-align: left;
     white-space: nowrap;
   }
+  .cards button[aria-pressed='true'] {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent);
+  }
   .cards .mono {
     font-size: 12px;
     font-weight: 400;
@@ -250,6 +313,19 @@
     align-items: center;
     gap: 8px;
   }
+  .demo {
+    padding: 2px 8px;
+    border-radius: 5px;
+    background: var(--hover);
+    color: var(--ink-2);
+    font-size: 12px;
+    font-weight: 550;
+  }
+  .language {
+    padding-inline: 8px;
+    margin-left: 4px;
+    gap: 6px;
+  }
   .btn.square {
     width: 36px;
     min-height: 36px;
@@ -266,28 +342,29 @@
     display: flex;
     flex-direction: column;
     gap: 24px;
-    padding: 24px 12px 20px;
+    padding: 28px 14px 20px;
     border-right: 1px solid var(--line);
     background: var(--side);
   }
   nav {
     display: grid;
-    gap: 20px;
+    gap: 28px;
   }
   nav > div {
     display: grid;
     gap: 2px;
   }
   .section-tag {
-    margin-bottom: 6px;
-    padding: 0 10px;
+    margin-bottom: 8px;
+    padding: 0 12px;
   }
   nav a {
     display: flex;
     align-items: center;
-    gap: 10px;
-    height: 36px;
-    padding: 0 10px;
+    gap: 12px;
+    min-height: 40px;
+    padding: 6px 12px;
+    font-weight: 480;
     border-radius: 8px;
     color: var(--ink-2);
     text-decoration: none;
@@ -302,13 +379,22 @@
     font-weight: 570;
   }
   .about {
-    display: flex;
-    align-items: center;
-    gap: 10px;
+    display: grid;
+    gap: 4px;
     margin-top: auto;
-    padding: 0 10px;
-    font-size: 12px;
+    padding: 16px 10px 0;
+    border-top: 1px solid var(--line);
+    color: var(--ink-2);
     overflow-wrap: anywhere;
+  }
+  .about strong {
+    display: none;
+    color: var(--ink);
+  }
+  .about .mono {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--ink-3);
   }
   /* Its content fits the room it has, which with the menu at its side is not that of the window. */
   main {
@@ -345,6 +431,18 @@
   .dismiss {
     justify-self: start;
   }
+  @media (max-width: 1080px) {
+    .about strong {
+      display: block;
+    }
+    .host {
+      display: none;
+    }
+    .host + .scope:not(:empty) {
+      padding-left: 0;
+      border-left: 0;
+    }
+  }
   @media (max-width: 860px) {
     .shell {
       grid-template-columns: minmax(0, 1fr);
@@ -368,9 +466,13 @@
       flex: 1 0 100%;
       padding: 0 8px 8px 0;
     }
-    .scope:not(:has(.cards)),
+    .scope:not(:has(.cards, .single)),
     .shell:has(aside.open) .scope {
       display: none;
+    }
+    .single {
+      min-height: 20px;
+      font-size: 13px;
     }
     .cards,
     .cards button {
@@ -437,7 +539,20 @@
   }
   /* The theme is also in the settings. */
   @media (max-width: 480px) {
-    .look {
+    .language,
+    .top:has(.read-only) .look {
+      display: none;
+    }
+    .tools {
+      gap: 4px;
+    }
+    .top:has(.read-only) .brand {
+      flex-basis: 44px;
+      min-width: 40px;
+    }
+  }
+  @media (max-width: 380px) {
+    .top:has(.read-only) .brand :global(.name) {
       display: none;
     }
   }

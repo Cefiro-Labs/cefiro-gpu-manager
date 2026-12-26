@@ -20,9 +20,9 @@
   const offered = $derived((d?.drivers ?? []).filter((x) => x.for.length || x.have))
   const others = $derived((d?.drivers ?? []).filter((x) => !offered.includes(x)))
   const modes = $derived<[DownloadMode, string][]>([
-    ['auto', t('Descargar solo', 'Download by itself')],
-    ['notify', t('Solo avisar', 'Only tell me')],
-    ['off', t('No mirar', 'Do not look')],
+    ['auto', t('Descarga automática', 'Auto-download')],
+    ['notify', t('Solo avisar', 'Notify only')],
+    ['off', t('Desactivado', 'Off')],
   ])
   /** A VM cannot reach this machine by the name that only means "here". */
   const here = $derived(['localhost', '127.0.0.1', '[::1]'].includes(location.hostname))
@@ -117,7 +117,7 @@
         </div>
       </div>
       {#if d.mode === 'off'}
-        <p class="muted">{t('Cefiro no pregunta a nadie. Lo que falte, descárgalo tú.', 'Cefiro asks nobody. What is missing is for you to download.')}</p>
+        <p class="muted">{t('La búsqueda automática está desactivada. Puedes descargar los archivos que falten manualmente.', 'Automatic checks are off. You can download missing files manually.')}</p>
       {:else}
         <ul class="rows">
           <li class="look"><span>{t('Firmware', 'Firmware')} <span class="small muted">LVFS</span></span>{#if d.looks[0]}{@render look(d.looks[0])}{/if}</li>
@@ -196,8 +196,8 @@
 
     <section class="panel stack">
       <div class="helped">
-        <h2>{t('Lo que pone tu sistema', 'What your system brings')}</h2>
-        <Help about={t('Lo que pone tu sistema', 'What your system brings')}>
+        <h2>{t('Paquetes del sistema', 'System packages')}</h2>
+        <Help about={t('Paquetes del sistema', 'System packages')}>
           <p>{t('El driver de la tarjeta en el host (xe) va dentro del kernel, y en cada arranque le carga unos archivos. Los actualiza tu sistema, no Cefiro.', 'The driver of the card on the host (xe) is part of the kernel, and at every boot it loads some files into it. Your system updates them, not Cefiro.')}</p>
           {#if !d.system.newer}<p>{tx(d.system.how)}</p>{/if}
         </Help>
@@ -218,6 +218,12 @@
 </Page>
 
 <style>
+  @container page (max-width: 430px) {
+    .segmented {
+      display: grid;
+      width: 100%;
+    }
+  }
   .top-grid {
     display: grid;
     gap: 16px;

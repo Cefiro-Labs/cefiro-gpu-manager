@@ -180,12 +180,18 @@
     hover = Math.max(0, Math.min(count - 1, Math.round(((e.clientX - r.left - left) / (width - left - right)) * (count - 1))))
   }
   function key(e: KeyboardEvent) {
+    if (e.key === 'Escape' && active !== null) {
+      e.preventDefault()
+      hover = null
+      return
+    }
     const d = { ArrowLeft: -1, ArrowRight: 1 }[e.key]
     if (!d || count < 2) return
     e.preventDefault()
     hover = Math.max(0, Math.min(count - 1, (active ?? count - 1) + d * Math.max(1, reach)))
   }
   const heads = $derived(shown.slice(0, 2))
+  const toggleLabel = (l: Line) => only === l.key ? t('Ver todas las series', 'Show all series') : t(`Ver solo ${l.name}`, `Show only ${l.name}`)
 </script>
 
 <figure class={['panel', hue, { big, large, lanes }]}>
@@ -201,7 +207,7 @@
       <ul class="blocks">
         {#each readings as l (l.key)}
           <li style:--c={tone(l)}>
-            <button class="item" aria-pressed={only === l.key} title={t(`Ver solo ${l.name}`, `Show only ${l.name}`)} onclick={() => (only = only === l.key ? '' : l.key)}>
+            <button class="item" aria-pressed={only === l.key} title={toggleLabel(l)} onclick={() => (only = only === l.key ? '' : l.key)}>
               <span class={['bar', { off: !shown.includes(l) }]}></span><span class="name">{l.name}</span> <span class="num value">{show(l.now)}</span>
             </button>
           </li>
@@ -215,7 +221,7 @@
   </figcaption>
   <div class="plot" bind:clientWidth={width}>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-    <svg {width} height={H} role="img" aria-label="{title}: {readings.map((l) => `${l.name} ${show(l.now)}`).join(', ')}" tabindex="0" onpointermove={point} onpointerleave={() => (hover = null)} onkeydown={key} onblur={() => (hover = null)}>
+    <svg {width} height={H} role="img" aria-label="{title}: {readings.map((l) => `${l.name} ${show(l.now)}`).join(', ')}" tabindex="0" onpointerdown={point} onpointermove={point} onpointerleave={() => (hover = null)} onkeydown={key} onblur={() => (hover = null)}>
       <defs>
         <pattern id="{id}-dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="7.5" cy="7.5" r="0.75" class="speck" /></pattern>
         {#each readings as l, k (l.key)}<linearGradient id="{id}-{k}" x1="0" x2="0" y1="0" y2="1" style:--c={tone(l)}><stop offset="0" class={{ faint: l.color }} /><stop offset="1" class="end" /></linearGradient>{/each}
@@ -288,7 +294,7 @@
     <ul class="legend">
       {#each readings as l (l.key)}
         <li style:--c={tone(l)}>
-          <button class={['item', { off: !shown.includes(l) }]} aria-pressed={only === l.key} title={t(`Ver solo ${l.name}`, `Show only ${l.name}`)} onclick={() => (only = only === l.key ? '' : l.key)}>
+          <button class={['item', { off: !shown.includes(l) }]} aria-pressed={only === l.key} title={toggleLabel(l)} onclick={() => (only = only === l.key ? '' : l.key)}>
             <svg class="key" width="16" height="8" aria-hidden="true"><line x1="0" x2="16" y1="4" y2="4" /><circle cx="8" cy="4" r="2.75" /></svg><span class="name">{l.name}</span> <span class={['num value', { old: l.old }]}>{show(l.now)}</span>
           </button>
         </li>
@@ -465,6 +471,7 @@
     letter-spacing: -0.6px;
   }
   .plot {
+    container: plot / inline-size;
     position: relative;
     margin-top: 4px;
   }
@@ -557,8 +564,8 @@
     position: absolute;
     z-index: 2;
     top: 4px;
-    min-width: 120px;
-    max-width: min(300px, 75%);
+    width: max-content;
+    max-width: min(300px, 50% - 12px);
     padding: 8px 10px;
     border: 1px solid var(--line-strong);
     border-radius: 8px;
@@ -579,7 +586,7 @@
   }
   .tip li > span {
     flex: 1;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
   .tip b {
     font: 500 12px/18px var(--mono);
@@ -597,6 +604,22 @@
     border-radius: 50%;
     background: var(--c, var(--ink-3));
     forced-color-adjust: none;
+  }
+  @container plot (max-width: 480px) {
+    /* There is not enough room alongside a point to fit a time and range. */
+    .tip {
+      left: 0 !important;
+      right: 0 !important;
+      margin-inline: auto;
+      max-width: 100%;
+    }
+    .tip li {
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    .tip li > span {
+      min-width: 6ch;
+    }
   }
   .said {
     margin-top: 6px;

@@ -105,6 +105,8 @@
   const used = $derived(draft.vfs.reduce((a, v) => a + v.vramMib, 0))
   const free = $derived(usable - used)
   const quanta = $derived([...draft.vfs.map((v) => v.quantumMs), draft.hostQuantumMs])
+  // A zero turn or cutoff lets a function hold the GPU without a time limit.
+  const unbounded = $derived(quanta.includes(0) || draft.hostTimeoutUs === 0 || draft.vfs.some((v) => v.timeoutUs === 0))
   const share = $derived(shares(quanta))
   const window = $derived(g && draft.vfs.length ? (g.sriov.barFor[draft.vfs.length - 1] ?? 0) / 2 ** 20 : 0)
   // Nothing to say about a number of partitions that the card does not take.
@@ -324,7 +326,15 @@
             <h3>{t('Turno de GPU', 'GPU time')}</h3>
             <Help about={t('Turno de GPU', 'GPU time')} text={t('La parte de cada una cuando todas piden la GPU a la vez. Si una descansa, las otras se quedan su parte. Con más prioridad, el turno es más largo.', 'The share of each one when all want the GPU at once. If one rests, the others take its share. With a higher priority, the turn is longer.')} />
           </div>
-          <Strip segments={time} label={t('Parte del tiempo de GPU', 'Share of the GPU time')} height={40} />
+          {#if !g.sriov.canSched}
+            <p class="muted">{t('El driver gestiona los turnos. No se puede calcular el reparto de tiempo.', 'The driver controls scheduling. Time shares are unknown.')}</p>
+          {:else if unbounded}
+            <Notice level="warn" title={t('Hay turnos sin límite', 'Some turns have no limit')}>
+              <p>{t('Una máquina puede dejar a las demás sin GPU. Revisa las prioridades y la espera máxima en «Ajuste fino de los turnos».', 'One machine can keep the others from using the GPU. Check the priorities and the maximum wait under “Fine-tuning of the turns”.')}</p>
+            </Notice>
+          {:else}
+            <Strip segments={time} label={t('Parte del tiempo de GPU', 'Share of the GPU time')} height={40} />
+          {/if}
         </div>
 
         {#if draft.vfs.some((v) => !v.vramMib)}
@@ -416,10 +426,12 @@
               </select>
             </label>
             {@render why('why-wait', timeouts.find((o) => o.us === commonTimeout)?.why)}
-            <p class="small {wait > 2000 ? 'warn' : 'muted'}">
-              {t(`Espera máxima: ${num(wait)} ms.`, `Worst-case wait: ${num(wait)} ms.`)}
-              {#if wait > 2000}{' '}{t('Windows reinicia el driver gráfico si pasa de unos 2 segundos.', 'Windows restarts its graphics driver after about 2 seconds.')}{/if}
-            </p>
+            {#if g.sriov.canSched && !unbounded}
+              <p class="small {wait > 2000 ? 'warn' : 'muted'}">
+                {t(`Espera máxima: ${num(wait)} ms.`, `Worst-case wait: ${num(wait)} ms.`)}
+                {#if wait > 2000}{' '}{t('Windows reinicia el driver gráfico si pasa de unos 2 segundos.', 'Windows restarts its graphics driver after about 2 seconds.')}{/if}
+              </p>
+            {/if}
           </div>
         </details>
       {:else if !blank || !presets.value?.length}
@@ -451,7 +463,7 @@
 
 <style>
   .split {
-    gap: 24px;
+    gap: 18px;
   }
   .split .helped,
   .first h3 {
@@ -472,8 +484,24 @@
   .stepper {
     display: inline-flex;
     align-items: stretch;
-    gap: 4px;
     margin: 0 8px;
+  }
+  .stepper .btn:first-child {
+    border-radius: 8px 0 0 8px;
+  }
+  .stepper .btn:last-child {
+    border-radius: 0 8px 8px 0;
+  }
+  .stepper .count {
+    border-radius: 0;
+    margin-inline: -1px;
+    position: relative;
+  }
+  .stepper .btn:focus-visible {
+    z-index: 1;
+  }
+  :global(.notice:has(.persist) > div) {
+    max-width: none;
   }
   .dot {
     display: grid;
@@ -520,8 +548,9 @@
   :global(.notice:has(.persist)) {
     align-items: center;
   }
-  .remove {
+  .btn.remove {
     margin-left: auto;
+    color: var(--critical-ink);
   }
   .foot:not(:has(*)) {
     display: none;

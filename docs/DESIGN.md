@@ -1,7 +1,8 @@
 # Diseño
 
-Cefiro GPU Manager comparte lenguaje con Cefiro Storage Platform y Cefiro Terminal. La regla es la misma en los tres:
-**cada producto cambia sus colores, nunca su estructura.** Quien use uno tiene que saber moverse por los otros.
+Cefiro GPU Manager comparte la marca, el marco de navegación y los controles con Cefiro Storage Platform y Cefiro
+Terminal. **La navegación se reconoce en los tres productos.** Dentro de cada página, el contenido y el espacio disponible
+deciden cómo se agrupan las medidas, los avisos y las acciones.
 
 ## Lo que es de la familia
 
@@ -11,9 +12,9 @@ Cefiro GPU Manager comparte lenguaje con Cefiro Storage Platform y Cefiro Termin
 | Marco | Cabecera a todo el ancho (marca, ámbito, utilidades), menú a la izquierda en grupos con rótulo de letra mono y página con icono, título, su ayuda y las acciones a la derecha |
 | Letra | Geist para todo; IBM Plex Mono para lo que se copia o se compara: versiones, direcciones, órdenes, y las horas y los números de las gráficas |
 | Tarjetas | Una superficie con borde de 1 px. Dentro no hay más tarjetas: hay secciones y filas separadas por líneas, de lado a lado. Lo que se hace con todo ello va en el pie |
-| Cifras | Una sola franja con divisiones, no cuatro cajas |
+| Cifras | Una franja con divisiones. Si falta espacio se reparte en dos filas y conserva el orden de lectura |
 | Estado | Verde, ámbar y rojo solo dicen cómo está algo, y siempre con un icono o una palabra |
-| Color de acento | Significa «se puede pulsar» o «es lo elegido» |
+| Color de acento | Destaca la opción activa, los enlaces y la acción principal. Los rótulos del menú y las acciones secundarias usan tinta neutra |
 
 ## Lo que es solo de este producto
 
@@ -21,10 +22,11 @@ Cefiro GPU Manager comparte lenguaje con Cefiro Storage Platform y Cefiro Termin
   una pizca del mismo tono. La marca tiene el suyo, más vivo que el acento e igual en claro y en oscuro.
 - **La tarjeta partida.** Es el dibujo de la marca, del resumen y del selector de tarjeta: la memoria a escala, con cada
   partición tan ancha como lo que ocupa.
-- **Las láminas.** Las rayas verticales de los rótulos, de la página de entrada y de la derecha de cada título: las aletas
-  de un disipador.
-- **El fondo.** Blanco, y solo al final de la derecha un tinte violeta muy suave (`--canvas`), con los mismos puntos
-  que el azul de Storage Platform.
+  Si algún nombre o valor no cabe en el resumen, se conserva la escala y se leen todos en una leyenda debajo.
+- **Las láminas.** Recuerdan las aletas de un disipador. Aparecen en los rótulos y en la página de entrada. Junto al
+  título se dibujan con poco contraste y solo si queda sitio y no hay acciones en esa cabecera.
+- **El fondo.** Un gris muy claro en el tema claro y gris oscuro en el oscuro, con un tinte violeta suave en el extremo
+  derecho (`--canvas`). El contraste con `--surface` separa las secciones sin recargar los bordes.
 - **Los colores de las particiones.** `--c1` a `--c8` significan una partición, la misma en todas las páginas, y nada más.
   Van en este orden porque así las que se tocan se distinguen también con daltonismo; no los cambies sin comprobarlo.
 - **Los tonos de las gráficas.** Dos por cada clase de medida: trabajo (`--accent`, `--use-2`), calor y consumo (`--heat`,
@@ -42,7 +44,13 @@ sobre `--surface`, y que las dos de una pareja se distinguen con daltonismo.
 
 La página ocupa todo el navegador: `main` no tiene ancho máximo. Lo que se limita es la línea de texto corrido, no la
 tarjeta que lo contiene. Cada página reparte sus columnas con `@container page (…)`, según el sitio que hay y no según la
-ventana, y las columnas son las justas para que ninguna fila termine en un hueco.
+ventana, y las columnas son las justas para que ninguna fila termine en un hueco. En un ancho intermedio, cuatro
+opciones se reparten en dos filas de dos y cinco en una de tres y otra de dos. En el resumen caben dos GPU por fila
+cuando la página tiene al menos 1560 px. La última ocupa todo el ancho si queda sola.
+
+En las páginas de una tarjeta se identifican el modelo y la dirección PCI aunque solo haya una. En pantallas estrechas
+el nombre del equipo pasa al menú. Al revisar un plan se mantienen a la vista el equipo y, si corresponde, la dirección
+completa de la tarjeta. El primer control de teclado permite saltar al contenido.
 
 ## Ayudar sin estorbar
 
@@ -78,7 +86,11 @@ saber dónde va una frase es: **si alguien no la lee, ¿puede perder algo o qued
 
 ## Gráficas
 
-- Una tarjeta por pregunta, con la medida de ahora en grande y la línea debajo. Se puede ampliar.
+- En el resumen, las líneas pequeñas (`Trend`) muestran los últimos cinco minutos cuando hay sitio y lecturas en vivo.
+  Cada medida tiene su propia escala. Si falta el historial se conserva la cifra actual. Las líneas solo se actualizan
+  mientras se ven.
+- En el monitor, una tarjeta por pregunta, con la medida de ahora en grande y la línea debajo. Se puede ampliar.
+  Se puede explorar con el puntero o las flechas y cerrar el detalle con Escape.
 - **Se suaviza el dibujo, no el dato.** Cada punto es la media de sus vecinos, más o menos una centésima del periodo a cada
   lado. El recuadro que sale al pasar por encima dice entre qué valores se ha movido, y la cifra grande es siempre la última lectura,
   sea cual sea el periodo, o «–» si ahora no se está midiendo. Los límites y lo que va a saltos no se suavizan.
@@ -99,7 +111,9 @@ grave y no lo es lo dice con esas palabras; lo que Cefiro no conoce no se explic
    `Copy`, `LogView`, y las clases `.panel`, `.rows`, `.figures`, `.foot`, `.choices`, `.does`, `.segmented` y `.btn` de `app.css`.
 2. Un solo botón relleno a la vista por página: si ya hay algo elegido, el de lo elegido. El rojo relleno solo aparece al confirmar algo delicado.
 3. Los avisos de escribir firmware, perder el golden o tocar una tarjeta en uso no se suavizan ni se esconden. En el resumen,
-   lo que conviene revisar va lo primero.
+   los fallos preceden a los avisos. Se muestran hasta cinco, el total y un enlace al diagnóstico completo. Si falla la
+   consulta, se indica el error. Si un turno carece de límite, se advierte del riesgo y se omiten las estimaciones de
+   reparto de tiempo y espera máxima.
 4. En la interfaz la app se llama a sí misma «Cefiro»; el nombre completo va en la marca y en los títulos.
 5. Para quien la usa son «particiones». «VF» queda para los registros, los comandos y los datos técnicos.
 6. Míralo en claro, en oscuro, a 360 px de ancho y a 2560.
