@@ -35,6 +35,33 @@ internal/server         the API (docs/API.md) and the web page
 web                     the UI (docs/DESIGN.md)
 ```
 
+## How much to check
+
+- Run the tests for what you changed once while working, and run the full Go, Svelte and smoke checks once at the end.
+  Don't benchmark, compare old and new, or re-run passing tests unless asked.
+- Check as much as you need to for hard-to-reproduce bugs or risky changes. Risky here means anything touching
+  `internal/host`, `internal/firmware`, `internal/fwimage`, `internal/origin`, `internal/plan`, `internal/boot`,
+  `internal/sriov` or privileged container/installer paths.
+- For performance work, measure first, fix the biggest bottleneck, keep a change only if it is clearly faster with all
+  tests passing, and report before/after numbers.
+- For visible changes in `web/`, inspect the rendered UI directly (browser tests and screenshots in demo mode), checking
+  layout, clipping, and English/Spanish text parity. For larger UI changes, get a rough version working end to end, then
+  have a fresh subagent critique it (2 rounds max unless asked for more). When working from screenshots or specs,
+  compare sources directly and flag anything that doesn't match up.
+- Do independent thinking: check findings or objections from other agents, bots or reviews against the code before
+  acting, and don't stop over an objection that doesn't hold. Keep key rules in this file rather than relying on another
+  agent to relay them.
+- Do what was asked. When requirements change midway, keep untouched parts and existing pass criteria intact unless
+  explicitly changed. List unrelated improvements you notice at the end and leave them alone.
+- Before starting a non-trivial task, state in a sentence or two what you plan to do. Give a brief update when starting
+  a major part of the work, changing plan, or launching something slow (Docker builds, smoke tests). At the end, call
+  out what is still weak or what you could not check — always distinguish simulated (`internal/sim`) verification from
+  real B50/B60/B70 hardware.
+
+## Workflow
+
+Work on a branch and open a pull request against `main`; do not push directly to `main`.
+
 ## Commands
 
 ```bash
