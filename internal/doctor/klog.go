@@ -21,6 +21,20 @@ type klog struct {
 
 var relevant = regexp.MustCompile(`\bxe\b|vfio|AMD-Vi|DMAR|\bAER\b|aer_|iommu|IOTLB|\bmei|pcieport|\bpci \d|pci_bus|\[drm\]|[Ll]ockdown|hard LOCKUP|Kernel panic`)
 
+var relevantNeedles = []string{
+	"xe", "vfio", "AMD-Vi", "DMAR", "AER", "aer_", "iommu", "IOTLB",
+	"mei", "pcieport", "pci ", "pci_bus", "[drm]", "ockdown", "hard LOCKUP", "Kernel panic",
+}
+
+func isRelevant(line string) bool {
+	for _, needle := range relevantNeedles {
+		if strings.Contains(line, needle) {
+			return relevant.MatchString(line)
+		}
+	}
+	return false
+}
+
 // readLog reads the kernel log.
 func readLog(ctx context.Context, h host.Host) klog {
 	prev := make(chan []string, 1)
@@ -49,7 +63,7 @@ func readLog(ctx context.Context, h host.Host) klog {
 			mu.Lock()
 			defer mu.Unlock()
 			streamed = true
-			if !relevant.MatchString(line) {
+			if !isRelevant(line) {
 				return
 			}
 			// Keep the newest evidence within both a byte and a line budget.
@@ -93,7 +107,7 @@ func journal(boot string, extra ...string) host.Cmd {
 func filterLog(s string) []string {
 	var out []string
 	for l := range strings.Lines(s) {
-		if l = strings.TrimSpace(l); relevant.MatchString(l) {
+		if l = strings.TrimSpace(l); isRelevant(l) {
 			out = append(out, l)
 		}
 	}

@@ -310,7 +310,7 @@ func (r *reader) sensors(s *model.Sample, g *model.GPU, pmt telem, now time.Time
 	watts := func(file, key string, instant *float64) *float64 {
 		if file != "" && !pmt.badEnergy {
 			if uj, err := host.ReadInt(r.h, file); err == nil && uj > 0 {
-				if p := r.rate(key, float64(uj)/1e6, now); p != nil && plausible(*p, g) {
+				if p := r.rate(key, float64(uj)/1e6, r.now()); p != nil && plausible(*p, g) {
 					return ptr(round1(*p))
 				}
 			} else {
