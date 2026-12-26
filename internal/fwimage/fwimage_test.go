@@ -1,6 +1,7 @@
 package fwimage
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -100,4 +101,18 @@ func TestRealImages(t *testing.T) {
 		t.Errorf("only %d images were read", seen)
 	}
 	t.Logf("%d real images match", seen)
+}
+
+func TestManifestRequiresCompleteData(t *testing.T) {
+	// A declared extension must fit in the bytes actually provided.
+	data := make([]byte, 136)
+	copy(data[0x1c:], "$MN2")
+	binary.LittleEndian.PutUint32(data[4:], 32)
+	binary.LittleEndian.PutUint32(data[0x18:], 36)
+	b := buf{b: data}
+	var info Info
+	b.manifest(&info, 0)
+	if b.err == nil || len(info.Devices) != 0 {
+		t.Fatal("accepted a truncated manifest")
+	}
 }

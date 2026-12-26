@@ -264,7 +264,7 @@ func TestFwupdRestsDuringAFlash(t *testing.T) {
 		{"it was not", false, nil, nil, "", []string{"systemctl mask", "systemctl stop", "igsc fw", "igsc oprom-code", "systemctl unmask"}},
 		{"it starts after the plan", false, func(d *daemon) { d.run(true) }, nil, "", []string{"systemctl mask", "systemctl stop", "igsc fw", "igsc oprom-code", "systemctl unmask", "systemctl start"}},
 		{"somebody calls it during a write", false, nil, func(d *daemon, over bool) { d.run(true) }, "", []string{"systemctl mask", "systemctl stop", "igsc fw", "igsc oprom-code", "systemctl unmask"}},
-		{"systemctl fails", true, func(d *daemon) { d.stubborn = true; d.open("/dev/mei0") }, nil, "puede estar actualizándola", []string{"systemctl mask", "systemctl unmask"}},
+		{"systemctl fails", true, func(d *daemon) { d.stubborn = true; d.open("/dev/mei0") }, nil, "puede estar actualizándola", []string{"systemctl mask"}},
 		{"it comes back in spite of all", false, nil, func(d *daemon, over bool) {
 			if d.masked = false; over {
 				d.run(true)

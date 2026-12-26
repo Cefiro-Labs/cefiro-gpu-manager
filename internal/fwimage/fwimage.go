@@ -193,7 +193,7 @@ func (b *buf) cpd(base, size int) []entry {
 // manifest reads the signed manifest: date, version and extensions.
 func (b *buf) manifest(i *Info, o int) (version [4]int) {
 	head, date, size := b.u32(o+4)*4, b.u32(o+0x14), b.u32(o+0x18)*4
-	if string(b.at(o+0x1c, 4)) != "$MN2" || head < 128 || size < head {
+	if string(b.at(o+0x1c, 4)) != "$MN2" || head < 128 || size < head || o < 0 || size > len(b.b)-o {
 		b.fail("unexpected manifest")
 		return
 	}
@@ -209,6 +209,10 @@ func (b *buf) manifest(i *Info, o int) (version [4]int) {
 			return
 		}
 		if kind == 37 {
+			if (n-8)%8 != 0 || (n-8)/8 > 65536-len(i.Devices) {
+				b.fail("invalid device list")
+				return
+			}
 			for q := p + 8; q+8 <= p+n; q += 8 {
 				i.Devices = append(i.Devices, Device{uint16(b.u16(q)), uint16(b.u16(q + 2)), uint16(b.u16(q + 4)), uint16(b.u16(q + 6))})
 			}

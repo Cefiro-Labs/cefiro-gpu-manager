@@ -137,7 +137,7 @@ func TestOnePasswordAtATime(t *testing.T) {
 	for path, body := range map[string]string{"/api/login": `{"password":"` + pass + `"}`, "/api/password": `{"current":"` + pass + `","next":"another one entirely"}`} {
 		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 		w := httptest.NewRecorder()
-		s.Handler().ServeHTTP(w, httptest.NewRequestWithContext(ctx, "POST", path, strings.NewReader(body)))
+		s.Handler().ServeHTTP(w, httptest.NewRequestWithContext(ctx, "POST", "http://localhost"+path, strings.NewReader(body)))
 		if w.Code < 400 || ctx.Err() == nil {
 			t.Errorf("%s did not wait: %d", path, w.Code)
 		}
@@ -219,7 +219,7 @@ func (b browser) SetCookies(u *url.URL, cs []*http.Cookie) {
 
 // Who tries HTTPS and turns it off again must be able to log in as before.
 func TestLoginAfterTurningHTTPSOff(t *testing.T) {
-	plain, _, s := start(t, nil)
+	plain, _, s := start(t, func(o *Options) { o.AllowedHosts = "host.test" })
 	secure := httptest.NewTLSServer(s.Handler())
 	t.Cleanup(secure.Close)
 	jar, _ := cookiejar.New(nil)

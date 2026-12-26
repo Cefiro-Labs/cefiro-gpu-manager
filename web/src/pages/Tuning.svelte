@@ -128,7 +128,7 @@
     return out
   })
   const crossed = $derived(!!s?.clockMin.supported && !!s?.clockMax.supported && v.clockMin > v.clockMax)
-  const propose = (tuning: TuningConfig) => bdf && app.propose({ kind: 'tuning.apply', gpu: bdf, tuning })
+  const propose = (tuning: TuningConfig) => bdf && app.propose({ kind: 'tuning.apply', gpu: bdf, tuning }, () => counts(v))
 
   const sample = $derived(app.sample)
   const temps = $derived(Object.fromEntries((sample?.temps ?? []).map((x) => [x.key, x])))

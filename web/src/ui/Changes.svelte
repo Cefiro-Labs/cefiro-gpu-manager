@@ -22,7 +22,7 @@
       <span class="mark"><Icon name={looks[c.effect].icon} /></span>
       <div>
         <div class="head">
-          <div class="helped"><strong>{tx(c.label)}</strong>{#if tx(c.note) && (c.effect === 'gain' || c.effect === 'neutral') && tx(c.label) !== known}<Help about={tx(c.label)} text={sentence(tx(c.note))} />{/if}</div>
+          <div class="helped"><strong>{tx(c.label)}</strong>{#if tx(c.note) && c.effect !== 'loss' && tx(c.label) !== known}<Help about={tx(c.label)} text={sentence(tx(c.note))} />{/if}</div>
           <span class="effect">{looks[c.effect].name()}</span>
         </div>
         {#if tx(c.before) || tx(c.after)}

@@ -76,9 +76,7 @@ func TestProfiles(t *testing.T) {
 		{"split, no addresses", sim.Options{}, split(2), Seen{NoRoom: true}, model.ModeSRIOV, false, false, "-", "pci=noats pci=realloc"},
 		{"split, firmware without it", sim.Options{Cards: []sim.CardOptions{none}}, nil, Seen{}, model.ModeSRIOV, true, false, "firmware", "pci=noats"},
 		{"split, old kernel", sim.Options{Kernel: "6.17"}, func(r *rig) {
-			if err := r.h.WriteFile("/sys/bus/pci/devices/0000:03:00.0/sriov_totalvfs", []byte("0\n"), 0o644); err != nil {
-				r.Fatal(err)
-			}
+			r.h.Set("/sys/bus/pci/devices/0000:03:00.0/sriov_totalvfs", "0\n")
 		}, Seen{}, model.ModeSRIOV, true, false, "El kernel 6.17", "pci=noats"},
 		{"whole", sim.Options{}, nil, Seen{}, model.ModeVFIO, false, false, "-", "+pci=noats"},
 		{"whole, already set", sim.Options{Cmdline: "pci=noats"}, nil, Seen{}, model.ModeVFIO, false, false, "-", "+pci=noats"},

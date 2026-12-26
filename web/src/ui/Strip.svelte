@@ -11,12 +11,14 @@
     height = 72,
     step = 1,
     gib,
+    bounds,
     onmove,
   }: {
     segments: Segment[]
     label: string
     height?: number
     step?: number
+    bounds?: (i: number) => { value: number; min: number; max: number }
     /** What the whole strip measures, to draw a ruler under it. With 0 its place stays empty. */
     gib?: number
     /** The edge after segment i moved by delta units. */
@@ -72,7 +74,9 @@
             role="separator"
             tabindex="0"
             aria-orientation="vertical"
-            aria-valuenow={s.size}
+            aria-valuemin={bounds?.(i).min ?? 0}
+            aria-valuemax={bounds?.(i).max ?? total}
+            aria-valuenow={bounds?.(i).value ?? s.size}
             aria-valuetext={s.detail}
             aria-label={t(`Mover el borde derecho de ${s.title}`, `Move the right edge of ${s.title}`)}
             onpointerdown={(e) => down(e, i)}

@@ -67,6 +67,19 @@ func (c *Card) free() int64 {
 	return f
 }
 
+func (c *Card) maxVFs() int {
+	total := c.Running.Data.VFs
+	line, _ := host.ReadString(c.h, "/proc/cmdline")
+	for _, arg := range strings.Fields(line) {
+		if v, ok := strings.CutPrefix(arg, "xe.max_vfs="); ok {
+			if n, err := strconv.Atoi(v); err == nil && n >= 0 {
+				total = min(n, c.Running.Data.VFs)
+			}
+		}
+	}
+	return total
+}
+
 func (c *Card) setTotalVFs(n int) {
 	c.h.Set(c.real(c.BDF)+"/sriov_totalvfs", strconv.Itoa(n)+"\n")
 }
@@ -79,7 +92,7 @@ func (c *Card) addSRIOV() {
 	}
 	n := 0
 	if c.Driver == "xe" {
-		n = c.Running.Data.VFs
+		n = c.maxVFs()
 	}
 	c.setTotalVFs(n)
 	h.Set(real+"/sriov_offset", "1\n")
@@ -106,7 +119,7 @@ func (c *Card) setNumVFs(n int) error {
 	switch {
 	case n == cur:
 		return nil
-	case n < 0 || n > c.Running.Data.VFs:
+	case n < 0 || n > c.maxVFs():
 		return syscall.ERANGE
 	case driver != "xe":
 		return syscall.ENOENT
@@ -279,7 +292,7 @@ func (c *Card) number(ps ...*int64) (func() string, func(string) error) {
 // addSRIOVDriver creates xe's own SR-IOV files. The turns are in sysfs from 6.19,
 // the VRAM from 7.1; before that, only debugfs has them.
 func (c *Card) addSRIOVDriver() {
-	h, total := c.h, c.Running.Data.VFs
+	h, total := c.h, c.maxVFs()
 	c.setTotalVFs(total)
 	dbg := "/sys/kernel/debug/dri/" + c.BDF
 	admin := c.real(c.BDF) + "/sriov_admin/"

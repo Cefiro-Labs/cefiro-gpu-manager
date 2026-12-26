@@ -182,11 +182,32 @@ func (f *FS) ReadFile(p string) ([]byte, error) {
 	return data, nil
 }
 
+// record is called with f.mu held. The demo has no consumer for Changes.
+func (f *FS) record(entry string) {
+	const limit = 8192
+	if len(f.log) >= limit {
+		f.log = append([]string(nil), f.log[limit/2:]...)
+	}
+	f.log = append(f.log, entry)
+}
+
+func kernelFile(p string) bool {
+	switch strings.SplitN(strings.TrimPrefix(path.Clean("/"+p), "/"), "/", 2)[0] {
+	case "proc", "dev", "sys":
+		return true
+	}
+	return false
+}
+
 // WriteFile implements host.Host. Like the real one it leaves a new file, of root.
 func (f *FS) WriteFile(p string, data []byte, perm fs.FileMode) error {
 	f.mu.Lock()
 	r := f.resolve(p, true)
-	f.log = append(f.log, "file "+p)
+	if kernelFile(p) || kernelFile(r) {
+		f.mu.Unlock()
+		return pathErr("write", p, syscall.EPERM)
+	}
+	f.record("file " + p)
 	f.mu.Unlock()
 	f.put(r, &node{data: append([]byte(nil), data...), perm: perm})
 	return nil
@@ -209,7 +230,7 @@ func (f *FS) WriteAttr(p, v string) error {
 		f.mu.Unlock()
 		return pathErr("open", p, syscall.EACCES)
 	}
-	f.log = append(f.log, fmt.Sprintf("attr %s=%s", p, strings.TrimSpace(v)))
+	f.record(fmt.Sprintf("attr %s=%s", p, strings.TrimSpace(v)))
 	inject := f.OnWrite
 	f.mu.Unlock()
 	if inject != nil {
@@ -228,10 +249,13 @@ func (f *FS) Remove(p string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	r, n := f.get(p, false)
+	if kernelFile(p) || kernelFile(r) {
+		return pathErr("remove", p, syscall.EPERM)
+	}
 	if n == nil {
 		return nil
 	}
-	f.log = append(f.log, "rm "+p)
+	f.record("rm " + p)
 	delete(f.nodes, r)
 	return nil
 }
@@ -287,12 +311,15 @@ func (f *FS) Exists(p string) bool {
 func (f *FS) Run(ctx context.Context, c host.Cmd) (host.Result, error) {
 	f.mu.Lock()
 	if !c.Safe {
-		f.log = append(f.log, "run "+c.String())
+		f.record("run " + c.String())
 	}
 	h := f.cmd
 	f.mu.Unlock()
 	if h == nil {
 		return host.Result{}, fmt.Errorf("%s: not found", c.Name)
+	}
+	if c.MustFinish {
+		ctx = context.WithoutCancel(ctx)
 	}
 	return h(ctx, c)
 }

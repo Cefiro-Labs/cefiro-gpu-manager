@@ -72,7 +72,7 @@ func PlanMode(ctx context.Context, h host.Host, info model.HostInfo, g *model.GP
 
 	m := read(ctx, h, info, pci.Discover(h))
 	c := newChange(m, p)
-	p.Fingerprint = m.fingerprint(self, store, g.BDF)
+	m.watch(p, self, store, g.BDF)
 	if why := m.why(); !why.Empty() {
 		p.Block("unsupported", i18n.T("Aquí no se puede elegir", "It cannot be chosen here"), why, i18n.Text{})
 		return p, nil

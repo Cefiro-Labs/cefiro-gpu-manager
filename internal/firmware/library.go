@@ -196,7 +196,10 @@ func (m *Manager) saveIndex() error {
 }
 
 // WriteFile replaces a file of the app at once, or not at all.
-func WriteFile(p string, data []byte) error {
+func WriteFile(p string, data []byte) error { return publish(p, data, os.Rename) }
+
+// Backups link a complete temporary file into place without replacing another copy.
+func publish(p string, data []byte, commit func(string, string) error) error {
 	f, err := os.CreateTemp(filepath.Dir(p), ".new-*") // 0600
 	if err != nil {
 		return err
@@ -209,7 +212,7 @@ func WriteFile(p string, data []byte) error {
 		}
 		return err
 	}
-	return os.Rename(f.Name(), p)
+	return commit(f.Name(), p)
 }
 
 // cleanName keeps the last element of a name that came from outside.

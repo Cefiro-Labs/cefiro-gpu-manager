@@ -25,10 +25,11 @@ type stateCache struct {
 	reading sync.Mutex // held during a reading, which may take long on a hung card
 	told    []byte     // the reading that the browsers were last told about
 
-	mu   sync.Mutex
-	last *model.State
-	at   time.Time
-	seen boot.Seen // by the doctor
+	mu         sync.Mutex
+	generation uint64
+	last       *model.State
+	at         time.Time
+	seen       boot.Seen // by the doctor
 }
 
 // see notes down what the doctor has found, and tells whether it is news.
@@ -38,6 +39,7 @@ func (c *stateCache) see(n boot.Seen) bool {
 	if c.seen == n {
 		return false
 	}
+	c.generation++
 	c.seen, c.at = n, time.Time{}
 	return true
 }
@@ -54,11 +56,11 @@ func (c *stateCache) get() *model.State {
 	last, fresh := c.known(stateLife)
 	if !fresh {
 		c.reading.Lock()
+		defer c.reading.Unlock()
 		if last, fresh = c.known(stateLife); !fresh { // somebody else may have read it meanwhile
 			c.read()
 			last, _ = c.known(0)
 		}
-		c.reading.Unlock()
 	}
 	st := *last
 	st.Busy = c.s.engine.Busy()
@@ -77,12 +79,16 @@ func (c *stateCache) refresh() bool {
 	return changed
 }
 
-func (c *stateCache) drop() { c.mu.Lock(); c.at = time.Time{}; c.mu.Unlock() }
+func (c *stateCache) drop() { c.mu.Lock(); c.generation++; c.at = time.Time{}; c.mu.Unlock() }
 
 // read reads the machine and returns the result as JSON, to compare it.
 func (c *stateCache) read() []byte {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	c.mu.Lock()
+	generation := c.generation
+	seen := c.seen
+	c.mu.Unlock()
 	s := c.s
 	st := &model.State{Version: s.opt.Version, Host: boot.Host(ctx, s.host), GPUs: pci.Discover(s.host)}
 	if st.GPUs == nil {
@@ -94,9 +100,6 @@ func (c *stateCache) read() []byte {
 		sriov.Fill(s.host, g, card)
 		g.NextVFs = nextVFs(s.host, g, card)
 	}
-	c.mu.Lock()
-	seen := c.seen
-	c.mu.Unlock()
 	st.Boot = boot.State(ctx, s.host, st.Host, st.GPUs, s.store.Get(), seen)
 	for i, g := range st.GPUs { // without the service nobody will create it
 		g.SRIOV.Staged = g.SRIOV.Staged && st.Boot.Cards[i].Next == model.ModeSRIOV
@@ -106,7 +109,10 @@ func (c *stateCache) read() []byte {
 	b, _ := json.Marshal(st)
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.last, c.at = st, time.Now()
+	c.last = st
+	if generation == c.generation {
+		c.at = time.Now()
+	}
 	return b
 }
 

@@ -242,12 +242,13 @@ func TestHungCardDoesNotStopTheOther(t *testing.T) {
 	b := newBench(t, "7.2", sim.GoldenB50, sim.B60(0x43))
 	b.setting.Polling = "always"
 	release := make(chan struct{})
+	defer close(release)
 	b.hang = func(p string) {
 		if strings.HasPrefix(p, "/sys/bus/pci/devices/0000:43:00.0/tile0") {
 			<-release
 		}
 	}
-	var last = func() int64 {
+	last := func() int64 {
 		for _, s := range b.c.Latest() {
 			if s.BDF == b50 {
 				return s.T
@@ -255,17 +256,24 @@ func TestHungCardDoesNotStopTheOther(t *testing.T) {
 		}
 		return 0
 	}
+	// Publication happens just before the worker releases its reading slot.
+	// Wait for both before advancing simulated time to the next tick.
+	reading := func() bool {
+		b.c.mu.Lock()
+		defer b.c.mu.Unlock()
+		k := b.c.cards[b50]
+		return k != nil && len(k.reading) > 0
+	}
 	for range 4 {
 		before := last()
 		b.step(2 * time.Second)
 		b.c.sweep(context.Background())
-		for end := time.Now().Add(2 * time.Second); last() == before; time.Sleep(time.Millisecond) {
+		for end := time.Now().Add(2 * time.Second); last() == before || reading(); time.Sleep(time.Millisecond) {
 			if time.Now().After(end) {
 				t.Fatal("the healthy card is no longer read")
 			}
 		}
 	}
-	close(release)
 }
 
 // What was read last does not pass for the present when the card cannot be read.

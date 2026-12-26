@@ -375,7 +375,7 @@ func PlanService(ctx context.Context, h host.Host, info model.HostInfo, install 
 	if err := m.upToDate(store); err != nil {
 		return nil, err
 	}
-	p.Fingerprint = m.fingerprint(self, store, "")
+	m.watch(p, self, store, "")
 	if why := m.why(); !why.Empty() && (m.info.Problem != "" || m.info.Virtual != "" || m.nas.err != nil) {
 		p.Title = i18n.T("Servicio de arranque", "Boot service")
 		p.Block("unsupported", i18n.T("Aquí no se puede instalar", "It cannot be installed here"), why, i18n.Text{})
@@ -569,11 +569,10 @@ func (m *machine) upToDate(store *config.Store) error {
 		"The configuration of the boot service has just changed or could not be read yet. Wait a moment and try again.")
 }
 
-// fingerprint summarises what a plan depends on: the boot settings, the driver
+// watch records what a plan depends on: the boot settings, the driver
 // of the card and what the person has saved about each one.
-func (m *machine) fingerprint(self Self, store *config.Store, bdf string) func() string {
-	return func() string {
-		n := read(context.WithoutCancel(m.ctx), m.h, m.info, pci.Discover(m.h))
+func (m *machine) watch(p *plan.Plan, self Self, store *config.Store, bdf string) {
+	digest := func(n *machine) string {
 		var b strings.Builder
 		fmt.Fprintf(&b, "%s|%v|%s|%v|%s", n.line, n.held, jsonText(n.nas), n.svc.installed, sumOf(self.Binary))
 		var decided []*config.Config
@@ -600,6 +599,8 @@ func (m *machine) fingerprint(self Self, store *config.Store, bdf string) func()
 		}
 		return sum([]byte(b.String()))
 	}
+	p.Expect(digest(m))
+	p.Fingerprint = func() string { return digest(read(context.WithoutCancel(m.ctx), m.h, m.info, pci.Discover(m.h))) }
 }
 
 func sumOf(p string) string {
@@ -622,8 +623,9 @@ func PlanCleanup(ctx context.Context, h host.Host, info model.HostInfo, self Sel
 		Title: i18n.T("Quitar las reservas antiguas", "Remove the old reservations"),
 		Summary: i18n.T("Una reserva va por la dirección de la tarjeta, y en estas ya no está. El plan las quita y rehace la imagen de arranque. Las tarjetas que tienes puestas siguen igual, ahora y al reiniciar.",
 			"A reservation goes by the address of the card, and the card is no longer at these. The plan removes them and rebuilds the boot image. The cards you have in stay the same, now and after a restart."),
-		Rollback:    i18n.T("Si vuelves a poner una tarjeta ahí, elige su modo en la página Arranque.", "If you put a card there again, choose its mode on the Boot page."),
-		Fingerprint: m.fingerprint(self, store, "")}
+		Rollback: i18n.T("Si vuelves a poner una tarjeta ahí, elige su modo en la página Arranque.", "If you put a card there again, choose its mode on the Boot page."),
+	}
+	m.watch(p, self, store, "")
 	if why := m.why(); !why.Empty() {
 		p.Block("unsupported", i18n.T("Aquí no se pueden quitar", "They cannot be removed here"), why, i18n.Text{})
 		return p, nil

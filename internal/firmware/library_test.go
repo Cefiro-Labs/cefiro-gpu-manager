@@ -162,7 +162,13 @@ func TestDriverInstaller(t *testing.T) {
 			if !cmd.Safe || cmd.OnHost || cmd.Args[len(cmd.Args)-1] != "Graphics/ifwi/bmg/*" {
 				t.Errorf("%+v", cmd)
 			}
+			if cmd.Args[0] == "l" {
+				return host.Result{}, c.err
+			}
 			out := strings.TrimPrefix(cmd.Args[3], "-o")
+			if !filepath.IsAbs(out) {
+				t.Fatalf("unexpected extraction directory %q", out)
+			}
 			for n, data := range c.files {
 				p := filepath.Join(out, bmgFolder, n)
 				os.MkdirAll(filepath.Dir(p), 0o700)

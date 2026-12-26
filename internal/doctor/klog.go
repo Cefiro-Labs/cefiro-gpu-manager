@@ -4,6 +4,7 @@ import (
 	"context"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"cefiro-gpu-manager/internal/host"
@@ -39,13 +40,39 @@ func readLog(ctx context.Context, h host.Host) klog {
 		journal("0"), // longer memory, when the ring has already overwritten the boot
 		{Name: "dmesg", Timeout: 3 * time.Second},
 	} {
+		// Consume the entire stream even when the captured output is capped.
+		var mu sync.Mutex
+		var lines []string
+		var retained int
+		var streamed, clipped bool
+		c.OnLine = func(line string) {
+			mu.Lock()
+			defer mu.Unlock()
+			streamed = true
+			if !relevant.MatchString(line) {
+				return
+			}
+			// Keep the newest evidence within both a byte and a line budget.
+			line = strings.TrimSpace(line)
+			for len(lines) > 0 && (len(lines) >= 20000 || retained+len(line) > 8<<20) {
+				retained -= len(lines[0])
+				lines[0] = ""
+				lines = lines[1:]
+				clipped = true
+			}
+			lines = append(lines, line)
+			retained += len(line)
+		}
 		s, err := host.Output(ctx, h, c)
 		if err != nil || s == "" {
 			continue
 		}
 		whole := strings.Contains(s[:min(len(s), 4096)], "Linux version")
+		if !streamed {
+			lines = filterLog(s)
+		}
 		if !k.read || whole {
-			k.read, k.whole, k.lines = true, whole, filterLog(s)
+			k.read, k.whole, k.lines = true, whole && !clipped, lines
 		}
 		if whole {
 			break

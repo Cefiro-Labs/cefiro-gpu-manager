@@ -159,6 +159,11 @@ type here struct{ host.Host }
 
 func (h here) Run(ctx context.Context, c host.Cmd) (host.Result, error) {
 	c.OnHost = false
+	// This fixture verifies all 12,000 entries. The separate slow-reader
+	// tests exercise the production deadline and cursor.
+	if testing.CoverMode() != "" {
+		c.Timeout *= 6
+	}
 	return h.Host.Run(ctx, c)
 }
 

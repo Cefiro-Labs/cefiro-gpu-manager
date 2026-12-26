@@ -372,7 +372,7 @@
           <button class="btn primary" disabled={app.planning} onclick={() => app.propose({ kind: 'firmware.fetch', source: s.id })}><Icon name="down" /> {t(`Descargar lo que falta (${size(s.bytes)})`, `Download what is missing (${size(s.bytes)})`)}</button>
           <span class="muted small">{t(`De ${s.name}. A la tarjeta no se le escribe nada todavía.`, `From ${s.name}. Nothing is written to the card yet.`)}</span>
         {:else}
-          <button class="btn primary" disabled={app.planning || !fw.available || !todo.length} onclick={() => flash(todo.map((x) => next(x).sha256))}>{twoSteps(preset) ? t('Revisar el paso 1 de 2', 'Review step 1 of 2') : todo.length && withoutGolden(preset) ? t('Revisar los cambios, sin la golden', 'Review the changes, without the golden') : t('Revisar los cambios', 'Review the changes')}</button>
+          <button class="btn primary" disabled={app.planning || !fw.available || !todo.length || todo.some(lacking)} onclick={() => flash(todo.map((x) => next(x).sha256))}>{twoSteps(preset) ? t('Revisar el paso 1 de 2', 'Review step 1 of 2') : todo.length && withoutGolden(preset) ? t('Revisar los cambios, sin la golden', 'Review the changes, without the golden') : t('Revisar los cambios', 'Review the changes')}</button>
           {#if !todo.length}<span class="muted small">{stuck(preset) ? t('Ahora no se puede: arriba tienes el motivo', 'Not possible now: the reason is above') : locked(dataOf(preset)) ? t('Lo demás ya está así', 'The rest is already like this') : t('Ya está así', 'It is already like this')}</span>
           {:else if withoutGolden(preset) && !stuck(preset)}<span class="muted small">{t('Si también la quieres, desbloquea antes la configuración', 'If you want it too, unlock the configuration first')}</span>{/if}
         {/if}
@@ -404,7 +404,7 @@
                   <summary>{@render line(c, r)}</summary>
                   <div class="stack tight inner">
                     {#if x.changes?.length}<Changes changes={x.changes} known={componentTech(c)} />{/if}
-                    {#each x.notices ?? [] as n (n.code)}{#if n.code === 'same-version' && x.verdict === 'same' && !rescue}<p class="small">{t('Es la que ya lleva la tarjeta: no hay nada que hacer con ella', 'It is the one the card already has: there is nothing to do with it')}</p>{:else if isAside(n)}<Notice title={tx(n.title)} help={tx(n.body)}>{#if tx(n.fix)}<p>{tx(n.fix)}</p>{/if}</Notice>{:else}<Notice level={n.level} title={tx(n.title)}><p>{tx(n.body)}</p>{#if tx(n.fix)}<p>{tx(n.fix)}</p>{/if}</Notice>{/if}{/each}
+                    {#each x.notices ?? [] as n}{#if n.code === 'same-version' && x.verdict === 'same' && !rescue}<p class="small">{t('Es la que ya lleva la tarjeta: no hay nada que hacer con ella', 'It is the one the card already has: there is nothing to do with it')}</p>{:else if isAside(n)}<Notice title={tx(n.title)} help={tx(n.body)}>{#if tx(n.fix)}<p>{tx(n.fix)}</p>{/if}</Notice>{:else}<Notice level={n.level} title={tx(n.title)}><p>{tx(n.body)}</p>{#if tx(n.fix)}<p>{tx(n.fix)}</p>{/if}</Notice>{/if}{/each}
                     <p class="small muted">{x.image.build ? day(x.image.build) + ' · ' : ''}{(x.image.sources ?? []).slice(0, 2).join(' · ')}<br /><code>{x.image.sha256}</code></p>
                   </div>
                 </details>

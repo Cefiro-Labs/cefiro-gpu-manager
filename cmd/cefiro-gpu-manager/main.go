@@ -52,7 +52,7 @@ func main() {
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		cmd, args = args[0], args[1:]
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	var err error
 	switch cmd {
@@ -61,7 +61,7 @@ func main() {
 	case "provision":
 		err = provision(ctx, args)
 	case "health":
-		err = health()
+		err = health(args)
 	case "version":
 		fmt.Println(version)
 	default:
@@ -155,7 +155,7 @@ func serve(ctx context.Context, args []string) error {
 		return err
 	}
 	o := server.Options{
-		Listen: *listen, DataDir: *dir, Password: os.Getenv("CEFIRO_GPU_MANAGER_PASSWORD"), ReadOnly: *readOnly, TLS: *useTLS, Downloads: downloadsMode(*bring),
+		AllowedHosts: os.Getenv("CEFIRO_GPU_MANAGER_HOSTS"), Listen: *listen, DataDir: *dir, Password: os.Getenv("CEFIRO_GPU_MANAGER_PASSWORD"), ReadOnly: *readOnly, TLS: *useTLS, Downloads: downloadsMode(*bring),
 		Version: version, UI: web.Files(), Self: boot.Self{Binary: self, DataDir: os.Getenv("CEFIRO_GPU_MANAGER_HOST_DATA")},
 	}
 	os.Unsetenv("CEFIRO_GPU_MANAGER_PASSWORD") // not for the commands we run
@@ -186,8 +186,13 @@ func provision(ctx context.Context, args []string) error {
 
 // health asks the server for its public endpoint. The certificate is ours and
 // self-signed, and the address is this same machine.
-func health() error {
-	u, err := healthURL()
+func health(args []string) error {
+	f := flag.NewFlagSet("health", flag.ContinueOnError)
+	addr := f.String("listen", env("CEFIRO_GPU_MANAGER_LISTEN", ":8650"), "address and port")
+	if err := f.Parse(args); err != nil {
+		return err
+	}
+	u, err := healthURL(*addr)
 	if err != nil {
 		return err
 	}
@@ -203,8 +208,8 @@ func health() error {
 	return nil
 }
 
-func healthURL() (string, error) {
-	addr, port, err := net.SplitHostPort(env("CEFIRO_GPU_MANAGER_LISTEN", ":8650"))
+func healthURL(listen string) (string, error) {
+	addr, port, err := net.SplitHostPort(listen)
 	if err != nil {
 		return "", err
 	}

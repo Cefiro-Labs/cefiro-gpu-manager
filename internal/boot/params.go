@@ -246,7 +246,7 @@ func PlanParams(ctx context.Context, h host.Host, info model.HostInfo, changes m
 		Rollback: i18n.T("Deshaz el cambio desde la página Arranque y reinicia. Si el host no llega a arrancar: en el menú de arranque pulsa «e» (o Tab), quita o añade el parámetro a mano en la línea del kernel y arranca; ese cambio vale solo para esa vez.",
 			"Undo the change from the Boot page and restart. If the host does not get to start: press \"e\" (or Tab) in the boot menu, remove or add the parameter by hand on the kernel line and start; that change lasts only for that time.")}
 	c := newChange(m, p)
-	p.Fingerprint = m.fingerprint(Self{}, nil, "")
+	m.watch(p, Self{}, nil, "")
 	if why := m.why(); !why.Empty() {
 		p.Block("unsupported", i18n.T("Aquí no se pueden cambiar", "They cannot be changed here"), why, i18n.Text{})
 		return p, nil

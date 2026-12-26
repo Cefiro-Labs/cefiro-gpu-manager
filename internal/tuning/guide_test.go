@@ -55,16 +55,16 @@ func TestGuideNeeds(t *testing.T) {
 		{name: "a card without a fan table", kernel: "7.5", fw: sim.GoldenB50, ready: "clock hold power profile", control: "fan", id: "table", status: model.NeedMissing, page: "firmware",
 			edit: func(r *rig) {
 				for i := range 3 {
-					r.Remove("/sys/bus/pci/devices/" + bdf + "/hwmon/hwmon4/pwm" + string(rune('1'+i)) + "_enable")
+					r.Drop("/sys/bus/pci/devices/" + bdf + "/hwmon/hwmon4/pwm" + string(rune('1'+i)) + "_enable")
 				}
 			}},
 		{name: "old kernel, profile", kernel: "6.17", fw: sim.GoldenB50, ready: "clock hold power", control: "profile", id: "kernel", status: model.NeedMissing, says: "Proxmox", command: "apt install proxmox-default-kernel"},
-		{name: "older kernel, power", kernel: "6.16", fw: sim.GoldenB50, edit: func(r *rig) { r.Remove(capFile) }, ready: "clock", control: "power", id: "kernel", status: model.NeedMissing, command: "apt install proxmox-default-kernel"},
-		{name: "older kernel, hold", kernel: "6.16", fw: sim.GoldenB50, edit: func(r *rig) { r.Remove(capFile) }, ready: "clock", control: "hold", id: "power", status: model.NeedMissing},
-		{name: "old FW code", kernel: "7.2", fw: sim.GoldenB50, edit: func(r *rig) { r.Remove(capFile) }, ready: "clock profile", control: "power", id: "limit", status: model.NeedMissing, page: "firmware"},
+		{name: "older kernel, power", kernel: "6.16", fw: sim.GoldenB50, edit: func(r *rig) { r.Drop(capFile) }, ready: "clock", control: "power", id: "kernel", status: model.NeedMissing, command: "apt install proxmox-default-kernel"},
+		{name: "older kernel, hold", kernel: "6.16", fw: sim.GoldenB50, edit: func(r *rig) { r.Drop(capFile) }, ready: "clock", control: "hold", id: "power", status: model.NeedMissing},
+		{name: "old FW code", kernel: "7.2", fw: sim.GoldenB50, edit: func(r *rig) { r.Drop(capFile) }, ready: "clock profile", control: "power", id: "limit", status: model.NeedMissing, page: "firmware"},
 		{name: "a limit that was not read at boot", kernel: "7.2", fw: sim.GoldenB50, edit: func(r *rig) { r.Set(capFile, "560000000\n") }, ready: "clock profile", control: "power", id: "limit", status: model.NeedMissing, says: "560 W"},
 		{name: "a limit of 0", kernel: "7.2", fw: sim.GoldenB50, edit: func(r *rig) { r.Set(capFile, "0\n") }, ready: "clock profile", control: "power", id: "limit", status: model.NeedMissing, says: "7.3.9"},
-		{name: "no sensor", kernel: "7.2", fw: sim.GoldenB50, edit: func(r *rig) { r.Remove("/sys/bus/pci/devices/" + bdf + "/hwmon/hwmon4/temp2_label") }, ready: "clock power profile", control: "hold", id: "sensor", status: model.NeedMissing, page: "doctor"},
+		{name: "no sensor", kernel: "7.2", fw: sim.GoldenB50, edit: func(r *rig) { r.Drop("/sys/bus/pci/devices/" + bdf + "/hwmon/hwmon4/temp2_label") }, ready: "clock power profile", control: "hold", id: "sensor", status: model.NeedMissing, page: "doctor"},
 		{name: "LACT", kernel: "7.2", fw: sim.GoldenB50, edit: func(r *rig) { r.Set("/etc/systemd/system/multi-user.target.wants/lactd.service", "") }, ready: "clock hold profile", control: "power", id: "rival", status: model.NeedWarn, command: "systemctl disable --now lactd"},
 		{name: "only signed drivers", kernel: "7.2", fw: sim.GoldenB50, edit: func(r *rig) { r.Set("/sys/module/module/parameters/sig_enforce", "Y\n") }, ready: "clock hold power profile", control: "temp", id: "signature", status: model.NeedMissing},
 		{name: "patched", kernel: "7.2", fw: sim.GoldenB50, edit: func(r *rig) { r.Cards[0].PatchKernel() }, ready: "clock hold power profile temp", control: "temp", id: "patch", status: model.NeedOK},
@@ -206,7 +206,7 @@ func TestGoals(t *testing.T) {
 		t.Errorf("%+v", g[2])
 	}
 	r = newRig(t, "7.2", sim.GoldenB50)
-	r.Remove(capFile)
+	r.Drop(capFile)
 	if g := r.guide().Goals; !slices.Equal(ids(g), []string{"full"}) {
 		t.Errorf("%v", ids(g))
 	}
@@ -282,7 +282,7 @@ func TestForeignFan(t *testing.T) {
 	}
 	// One that brings no fan control is not in the way of anything.
 	for i := range 3 {
-		r.Remove("/sys/bus/pci/devices/" + bdf + "/hwmon/hwmon4/pwm" + string(rune('1'+i)) + "_enable")
+		r.Drop("/sys/bus/pci/devices/" + bdf + "/hwmon/hwmon4/pwm" + string(rune('1'+i)) + "_enable")
 	}
 	if l := r.guide().Needs["fan"]; len(l) != 2 || l[1].ID != "table" || l[1].Status != model.NeedUnknown {
 		t.Errorf("%+v", l)

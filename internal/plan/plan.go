@@ -122,13 +122,32 @@ type Plan struct {
 	// Fingerprint returns a digest of the state the plan was computed from.
 	// It is taken again right before applying: a different value cancels it.
 	Fingerprint func() string `json:"-"`
-	fingerprint string
+	fingerprint *string
+	checks      []func() bool
 	// OnFailure runs when a step fails, to leave nothing half configured.
 	OnFailure func(*Exec) `json:"-"`
 	// Finally always runs at the end.
 	Finally func(*Exec) `json:"-"`
 	// OnSuccess runs once every step has finished (for example saving config).
 	OnSuccess func() error `json:"-"`
+}
+
+// Expect records the fingerprint of the snapshot used to build the steps.
+func (p *Plan) Expect(value string) { p.fingerprint = &value }
+
+// Require adds a condition based on the inputs actually used by the planner.
+func (p *Plan) Require(check func() bool) { p.checks = append(p.checks, check) }
+
+func (p *Plan) current() bool {
+	if p.Fingerprint != nil && (p.fingerprint == nil || p.Fingerprint() != *p.fingerprint) {
+		return false
+	}
+	for _, ok := range p.checks {
+		if !ok() {
+			return false
+		}
+	}
+	return true
 }
 
 // Blocked reports whether some notice forbids applying the plan.
@@ -225,6 +244,9 @@ func (e *Exec) Command(c host.Cmd) (host.Result, error) {
 			msg = msg[i+1:]
 		}
 		return r, fmt.Errorf("%s: exit status %d: %s", c.Name, r.Code, msg)
+	}
+	if r.Incomplete {
+		e.Warn("%s finished, but a child kept its output open. Some output may be missing.", c.Name)
 	}
 	return r, nil
 }

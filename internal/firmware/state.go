@@ -217,6 +217,24 @@ func (m *Manager) Within(ctx context.Context, gpus []*model.GPU, age, wait time.
 	return out
 }
 
+// StillCurrent validates a planning snapshot without waking a sleeping card.
+func (m *Manager) StillCurrent(g *model.GPU, st *model.FirmwareState) func() bool {
+	session := m.session(g.BDF)
+	base := session.last.Load()
+	saved := m.store.Card(g)
+	return func() bool {
+		latest := session.last.Load()
+		if latest != base && (latest == nil || base == nil || latest.busy != base.busy || !slices.Equal(latest.list(), base.list())) {
+			return false
+		}
+		if latest != nil && len(latest.parts) > 0 && !st.Unread && !slices.Equal(latest.list(), st.Parts) {
+			return false
+		}
+		c := m.store.Card(g)
+		return c.FWDataSHA == saved.FWDataSHA && slices.Equal(c.Written, saved.Written)
+	}
+}
+
 // recall is State from the last reading, without asking the card.
 func (m *Manager) recall(ctx context.Context, g *model.GPU) *model.FirmwareState {
 	r := m.session(g.BDF).last.Load()
@@ -437,8 +455,14 @@ func (m *Manager) waiting(g *model.GPU, saved *config.Card, r *reading) (pending
 		left = append(left, w)
 	}
 	if changed {
+		original := slices.Clone(saved.Written)
 		saved.Written = left
-		_ = m.store.UpdateCard(g, func(c *config.Card) { c.Written = left })
+		_ = m.store.UpdateCard(g, func(c *config.Card) {
+			// A newer reading or a finished job may already have changed the list.
+			if slices.Equal(c.Written, original) {
+				c.Written = left
+			}
+		})
 	}
 	return pending, unsure
 }

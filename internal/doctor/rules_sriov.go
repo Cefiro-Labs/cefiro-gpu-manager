@@ -25,6 +25,12 @@ func sriovKernel(e *env, g *model.GPU) []model.Check {
 	}
 	c := model.Check{ID: "sriov.kernel", Area: "sriov", Page: "boot"}
 	switch {
+	case g.TotalVFs == 0 && limit == "0" && !found:
+		c.Status = worse(e.splits(g), fail, warn)
+		c.Title = T("El driver no ofrece particiones", "The driver offers no partitions")
+		c.Detail = T("El valor efectivo de xe.max_vfs es 0. Puede ser el valor de fábrica del kernel o una opción del módulo.", "The effective xe.max_vfs value is 0. This can be the kernel default or a module option.")
+		c.Fix = T("Comprueba las opciones de xe en /etc/modprobe.d y la compatibilidad de tu kernel con SR-IOV.", "Check the xe options in /etc/modprobe.d and your kernel's SR-IOV support.")
+		c.Evidence = "/sys/module/xe/parameters/max_vfs = 0"
 	case g.TotalVFs == 0 && limit == "0":
 		c.Status = worse(e.splits(g), fail, info)
 		c.Title = T("El reparto en particiones está apagado a propósito", "Splitting into partitions is turned off on purpose")
@@ -204,6 +210,7 @@ func sriovShares(e *env, g *model.GPU) []model.Check {
 	return one(c)
 }
 
+var vfCycle = regexp.MustCompile(`PF: (Enabled|Disabled) .*VFs`)
 var vfFailed = regexp.MustCompile(`failed to enable GuC opt-in features|probe with driver xe failed with error`)
 
 // sriovVFs looks for VFs nobody can use: those xe failed to start, and those left
@@ -223,7 +230,9 @@ func sriovVFs(e *env, g *model.GPU) []model.Check {
 		}
 	}
 	c := model.Check{ID: "sriov.vfs", Area: "sriov"}
-	if l := grep(e.log().lines, vfFailed, away...); len(away) > 0 && len(l) > 0 {
+	lines := e.log().lines
+	lines = lines[last(lines, vfCycle, g.BDF)+1:]
+	if l := grep(lines, vfFailed, away...); len(away) > 0 && len(l) > 0 {
 		c.Status, c.Evidence = fail, evidence(l)
 		c.Title = T("Las particiones existen, pero no arrancan", "The partitions exist, but do not start")
 		c.Detail = T("El driver intentó usarlas en el host y la tarjeta respondió con un error. Lo más probable es que tampoco funcionen dentro de una VM. Se ha visto en equipos sin Resizable BAR.", "The driver tried to use them on the host and the card answered with an error. They most likely will not work inside a VM either. It has been seen on machines without Resizable BAR.")

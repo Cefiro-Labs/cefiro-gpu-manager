@@ -87,12 +87,26 @@ page says so, and everything else works.
 | `CEFIRO_GPU_MANAGER_PASSWORD` | Set the password (10 characters or more). It only counts when its value changes: if you change the password later in the web page, that one stands. If you forget it, put another value here or delete `auth.json` from the data folder, and restart Cefiro |
 | `CEFIRO_GPU_MANAGER_DOWNLOADS` | What to do about downloads until you choose it in the web page: `auto` (the default), `notify` (only tells you) or `off` (asks nobody) |
 | `CEFIRO_GPU_MANAGER_LISTEN` | Address and port, `:8650` by default |
+| `CEFIRO_GPU_MANAGER_HOSTS` | Additional DNS names for the panel, separated by commas, without ports. For example, `gpu.example.test,gpu.lan` |
 | `CEFIRO_GPU_MANAGER_TLS=1` | HTTPS; uses `tls.crt` and `tls.key` from the data folder, or creates them if neither is there |
 | `CEFIRO_GPU_MANAGER_DATA` | Data folder: configuration, firmware, copies and history. It cannot be `/etc/cefiro-gpu-manager`, which belongs to the boot service |
 | `CEFIRO_GPU_MANAGER_HOST_DATA` | TrueNAS: a dataset for the boot service, root's alone and not shared |
 | `CEFIRO_GPU_MANAGER_DEMO=1` | Simulated machine; instead of `1` it can be the name of a system, such as `proxmox` |
 
 ## Good to know
+
+- **Opening the panel by name.** IP addresses, `localhost`, the name of the machine running the process and the listen
+  name work by default. In Docker that machine name can be the container ID. Set `CEFIRO_GPU_MANAGER_HOSTS` for other
+  names, including the name you use through a reverse proxy. Have the proxy pass the original `Host` header with its port.
+  An unrecognised name returns HTTP 421. For a custom port, use the same `--listen` value with `serve` and `health`.
+- **Before applying a plan**, check that the host processes are visible to Cefiro. If it cannot check who is using a
+  partition, it will not remove it. If the card or the saved decision changed since review, make a fresh plan.
+- **If a job reports that the boot service has not received a change**, the decision is saved locally. Cefiro will
+  retry the copy. Check the boot settings before restarting. A failed job can have changed the running card.
+- **Cooling at startup.** If a saved fan curve needs thermal protection, Cefiro skips that curve when it cannot
+  confirm that the protection is active. Recovery mode also suspends automatic temperature control.
+- **Editing partitions.** Changing the normal turn preserves unlimited turns. Redistribute memory if a new
+  partition has none. A job finished in another tab leaves your draft in place.
 
 - **What goes out to the internet.** With downloads on, Cefiro asks `cdn.fwupd.org` (LVFS) once a day, and downloads from
   `fwupd.org` and `downloadmirror.intel.com`. Those servers see the IP address of your connection and the version of

@@ -99,6 +99,7 @@ func build(h host.Host, bdf string, want model.SRIOVConfig) (*plan.Plan, error) 
 	}
 
 	j := &job{live: l, want: want, d: l.diff(want), p: p}
+	p.Expect(l.digest(j.touched()))
 	p.Fingerprint = func() string { return read(h, bdf).digest(j.touched()) }
 	p.Changes = j.changes()
 	if j.d.none() {
@@ -137,6 +138,9 @@ func build(h host.Host, bdf string, want model.SRIOVConfig) (*plan.Plan, error) 
 	}
 	if j.d.create || len(j.d.driver) > 0 {
 		p.AfterDo = j.handover()
+		for i := range p.AfterDo {
+			p.AfterDo[i].Step = len(p.Steps)
+		}
 	}
 	return p, nil
 }
@@ -312,9 +316,10 @@ func PlanDisable(h host.Host, g *model.GPU, save config.Saver) (*plan.Plan, erro
 		Title:       i18n.T("Quitar el reparto", "Remove the split"),
 		Fingerprint: func() string { l := read(h, g.BDF); return l.digest(l.all()) },
 		OnSuccess:   func() error { return save(func(c *config.Card) { c.SRIOV, c.Staged = nil, "" }) }}
+	p.Expect(l.digest(l.all()))
 	j := &job{live: l, d: diff{create: true}, p: p}
 	probe := host.ReadIntOr(h, pci.Dev(g.BDF, "sriov_drivers_autoprobe"), 1)
-	if l.g.Driver != "xe" || have == 0 && len(j.leftovers(l)) == 0 && probe == 1 {
+	if l.g.Driver != "xe" || have == 0 && len(l.parked) == 0 && len(j.leftovers(l)) == 0 && probe == 1 {
 		p.Summary = i18n.T("La tarjeta no tiene ninguna partición. Solo se olvida el reparto guardado, si lo hay.", "The card has no partitions. Only the saved split is forgotten, if there is one.")
 		p.Rollback = i18n.T("No hace falta: la tarjeta no se toca.", "Not needed: the card is not touched.")
 		return p, nil

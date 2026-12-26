@@ -137,6 +137,7 @@ func powerCap(h host.Host, g *model.GPU, now values, p *model.Profile, boot floa
 	if p != nil && p.LimitsKnown && p.PowerMaxW > 0 {
 		r.Min, r.Default = math.Ceil(p.PowerMinW), min(tdp, p.PowerMaxW)
 	}
+	r.Min = max(1, r.Min)
 	// The driver keeps the value of the boot as a ceiling, but only 7.5 tells it, and
 	// only next to a "cap": power1_max is the limit itself, whatever it is now.
 	var top int64

@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"cefiro-gpu-manager/internal/config"
@@ -149,6 +151,7 @@ func (m *Manager) PlanFlash(ctx context.Context, g *model.GPU, images []string) 
 			"FWDATA can be changed back to the one you had with this same procedure, as long as its image is in the library, it has a different version number and its anti-rollback number is not lower.")
 	}
 	p.Fingerprint = func() string { return m.fingerprint(g, images) }
+	p.Expect(p.Fingerprint())
 	return p, nil
 }
 
@@ -237,11 +240,19 @@ func meiState(h host.Host, mei string) string {
 
 // holders are those who have the card or its VFs open now.
 func holders(h host.Host, g *model.GPU) (card, vfs []model.User) {
+	card, vfs, _ = checkedHolders(h, g)
+	return card, vfs
+}
+
+func checkedHolders(h host.Host, g *model.GPU) (card, vfs []model.User, err error) {
+	if g == nil {
+		return nil, nil, plan.ErrStale
+	}
 	all := []string{g.BDF}
 	for _, v := range g.VFs {
 		all = append(all, v.BDF)
 	}
-	open := guests.Open(h, all...)
+	open, err := guests.CheckedOpen(h, all...)
 	for i, b := range all {
 		for _, u := range open[b] {
 			if i == 0 {
@@ -251,7 +262,7 @@ func holders(h host.Host, g *model.GPU) (card, vfs []model.User) {
 			}
 		}
 	}
-	return card, vfs
+	return card, vfs, err
 }
 
 // others leaves fwupd out: a plan does not mind it, because it is waited for and
@@ -465,7 +476,14 @@ func (j *flashJob) removeVFs(now *model.GPU, was split) plan.Step {
 	}
 	write := s.Run
 	s.Run = func(e *plan.Exec) error {
-		if _, vfs := holders(e.Host, pci.Read(e.Host, j.g.BDF)); len(vfs) > 0 {
+		card, vfs, err := checkedHolders(e.Host, pci.Read(e.Host, j.g.BDF))
+		if err != nil {
+			return err
+		}
+		if len(card) > 0 {
+			return i18n.Err("La tarjeta está en uso. No se han quitado las particiones.", "The card is in use. The partitions have not been removed.")
+		}
+		if len(vfs) > 0 {
 			who := model.Names(vfs)
 			return &i18n.Error{Text: i18n.T("No se quitan las particiones: ahora las usa "+who.ES+".", "The partitions were not removed: they are now used by "+who.EN+".")}
 		}
@@ -476,6 +494,9 @@ func (j *flashJob) removeVFs(now *model.GPU, was split) plan.Step {
 		}
 		if err := write(e); err != nil {
 			return err
+		}
+		if host.ReadIntOr(e.Host, attr, -1) != 0 {
+			return i18n.Err("No se ha podido confirmar que se quitaran las particiones.", "Could not confirm that the partitions were removed.")
 		}
 		if n := pci.Read(e.Host, j.g.BDF).NumVFs; n != 0 {
 			return i18n.Err("El kernel ha aceptado quitar las particiones, pero siguen ahí: %[1]d.", "The kernel accepted removing the partitions, but they are still there: %[1]d.", n)
@@ -542,9 +563,24 @@ var (
 // away keeps fwupd out until finish. It is masked first and stopped only when it has no
 // card open: it may be in the middle of an update of its own.
 func (j *flashJob) away(e *plan.Exec) error {
-	j.masked = true
-	if _, err := e.Command(maskFwupd); err != nil {
-		e.Warn("%v", err) // before each write it is checked that fwupd is gone
+	// Do not take ownership of an administrator's mask.
+	masked := false
+	for _, dir := range []string{"/run/systemd/system/", "/etc/systemd/system/"} {
+		dst, err := e.Host.Readlink(dir + fwupdUnit)
+		if dst == "/dev/null" {
+			masked = true
+			break
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, syscall.EINVAL) {
+			return err
+		}
+	}
+	if !masked {
+		if _, err := e.Command(maskFwupd); err != nil {
+			e.Warn("%v", err)
+		} else {
+			j.masked = true
+		}
 	}
 	active := j.m.active(e.Ctx, fwupdUnit) // asked now, to stop it as soon as it lets go
 	if held, err := j.m.letGo(e, j.busy); err != nil {
@@ -651,12 +687,19 @@ func (j *flashJob) run(e *plan.Exec, it *item, from version) error {
 	short := min(m.patience, time.Minute)
 	var now *model.GPU
 	var card, vfs []model.User
+	var inspectErr error
 	// fwupd is stopped by now, but it may take a moment to let go of the card.
 	_ = e.Wait(short, "fwupd to let go of the card", func() bool {
 		now = pci.Read(e.Host, j.g.BDF)
-		card, vfs = holders(e.Host, now)
+		card, vfs, inspectErr = checkedHolders(e.Host, now)
 		return !slices.ContainsFunc(card, isFwupd)
 	})
+	if inspectErr != nil {
+		return inspectErr
+	}
+	if now == nil {
+		return plan.ErrStale
+	}
 	if now.Driver != "xe" || now.MEI == "" || identity(now) != identity(j.g) {
 		return i18n.Err("La tarjeta ha cambiado desde que se hizo el plan. No se ha escrito nada en este paso.", "The card has changed since the plan was made. Nothing was written in this step.")
 	}

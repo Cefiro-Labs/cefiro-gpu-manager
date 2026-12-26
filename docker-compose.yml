@@ -55,6 +55,9 @@ services:
       #     changes: if you change the password later in the web page, that one stands.
       #     To reset it, put another one here.
       CEFIRO_GPU_MANAGER_PASSWORD: "${CEFIRO_GPU_MANAGER_PASSWORD:-}"
+      # ES  Nombres DNS adicionales para el panel, separados por comas.
+      # EN  Additional DNS names for the panel, separated by commas.
+      CEFIRO_GPU_MANAGER_HOSTS: "${CEFIRO_GPU_MANAGER_HOSTS:-}"
       # ES  1 = solo mirar, y también cualquier valor que no se entienda. 0 o vacía = no.
       # EN  1 = look only, and so is any value that is not understood. 0 or empty = no.
       CEFIRO_GPU_MANAGER_READONLY: "${CEFIRO_GPU_MANAGER_READONLY:-}"

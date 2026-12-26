@@ -299,6 +299,27 @@ func (r *Real) WriteFile(p string, data []byte, perm fs.FileMode) error {
 		return fmt.Errorf("refusing to replace %s", p)
 	}
 	dst := r.RealPath(clean)
+	// Rename would replace the link itself. Follow existing native targets
+	// and reject dangling links, cycles and aliases for kernel files.
+	if r.info.Root == "" {
+		// Check the nearest existing ancestor even for a brand new file.
+		base := dst
+		for {
+			_, err := os.Lstat(base)
+			if err == nil {
+				target, err := filepath.EvalSymlinks(base)
+				if err != nil {
+					return err
+				}
+				dst = filepath.Join(target, strings.TrimPrefix(dst, base))
+				break
+			}
+			if !errors.Is(err, fs.ErrNotExist) || base == filepath.Dir(base) {
+				return err
+			}
+			base = filepath.Dir(base)
+		}
+	}
 	if kernelPath(r.hostRelative(dst)) {
 		return fmt.Errorf("refusing to replace %s", p)
 	}
@@ -391,7 +412,7 @@ func (r *Real) Run(ctx context.Context, c Cmd) (Result, error) {
 	}
 	out.flush()
 	errOut.flush()
-	res := Result{Stdout: out.all.String(), Stderr: errOut.all.String()}
+	res := Result{Stdout: out.all.String(), Stderr: errOut.all.String(), Truncated: out.truncated}
 	var ee *exec.ExitError
 	if errors.As(err, &ee) && ctx.Err() == nil {
 		res.Code = ee.ExitCode()
@@ -399,6 +420,12 @@ func (r *Real) Run(ctx context.Context, c Cmd) (Result, error) {
 	}
 	if ctx.Err() != nil {
 		return res, fmt.Errorf("%s: %w", c.Name, ctx.Err())
+	}
+	// WaitDelay is reported only when the command succeeded. Do not
+	// roll back a completed change because a child kept a pipe open.
+	if errors.Is(err, exec.ErrWaitDelay) {
+		res.Incomplete = true
+		return res, nil
 	}
 	return res, err
 }
@@ -453,19 +480,24 @@ func follow(cmd *exec.Cmd, timeout time.Duration, late func(), out, errOut io.Wr
 
 // lineWriter keeps the output and reports it line by line.
 type lineWriter struct {
-	mu   sync.Mutex
-	all  bytes.Buffer
-	line []byte
-	fn   func(string)
+	mu        sync.Mutex
+	all       bytes.Buffer
+	truncated bool
+	line      []byte
+	fn        func(string)
 }
 
+const maxLine = 256 << 10
 const maxOutput = 4 << 20
 
 func (w *lineWriter) Write(b []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if len(b) > maxOutput-w.all.Len() {
+		w.truncated = true
+	}
 	if w.all.Len() < maxOutput {
-		w.all.Write(b)
+		w.all.Write(b[:min(len(b), maxOutput-w.all.Len())])
 	}
 	if w.fn == nil {
 		return len(b), nil
@@ -475,7 +507,9 @@ func (w *lineWriter) Write(b []byte) (int, error) {
 			w.emit()
 			continue
 		}
-		w.line = append(w.line, ch)
+		if len(w.line) < maxLine {
+			w.line = append(w.line, ch)
+		}
 	}
 	return len(b), nil
 }

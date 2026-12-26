@@ -16,6 +16,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"cefiro-gpu-manager/internal/boot"
@@ -33,14 +35,15 @@ import (
 
 // Options of the server.
 type Options struct {
-	Listen   string
-	DataDir  string
-	Password string // "" keeps the stored one, or generates it
-	ReadOnly bool
-	TLS      bool
-	Version  string
-	UI       fs.FS
-	Self     boot.Self
+	Listen       string
+	DataDir      string
+	AllowedHosts string // additional comma-separated DNS names for the panel
+	Password     string // "" keeps the stored one, or generates it
+	ReadOnly     bool
+	TLS          bool
+	Version      string
+	UI           fs.FS
+	Self         boot.Self
 	// Downloads is what to do about them, one of downloads.Modes, until the person
 	// chooses. "" is to download.
 	Downloads string
@@ -57,17 +60,18 @@ type Options struct {
 
 // Server is the running app.
 type Server struct {
-	opt   Options
-	host  host.Host
-	auth  *auth
-	store *config.Store
-	fw    *firmware.Manager
-	tele  *telemetry.Collector
-	hold  *tuning.Holder // nil when read-only
-	hub   *hub
-	state *stateCache
-	logs  *logs.Reader
-	deeds deeds
+	demoMu sync.Mutex
+	opt    Options
+	host   host.Host
+	auth   *auth
+	store  *config.Store
+	fw     *firmware.Manager
+	tele   *telemetry.Collector
+	hold   *tuning.Holder // nil when read-only
+	hub    *hub
+	state  *stateCache
+	logs   *logs.Reader
+	deeds  deeds
 	// engine changes the machine; local only the app's own data, so a download
 	// does not get in the way of anything else.
 	engine, local *plan.Engine
@@ -134,7 +138,7 @@ func New(o Options) (*Server, error) {
 	}
 	s.tele = telemetry.New(s.host, s.state.cards, func() config.Settings { return s.store.Get().Settings })
 	s.tele.Skip = s.fw.Flashing
-	if !s.host.Info().ReadOnly {
+	if !s.host.Info().ReadOnly && s.host.Info().Problem == "" && !boot.Recovery(s.host) {
 		s.hold = tuning.NewHolder(s.host, s.tuned, func(g *model.GPU) *model.Profile { return s.fw.State(context.Background(), g, false).Profile })
 		s.tele.Close, s.tele.Seen = s.hold.Wants, s.hold.See
 	}
@@ -174,6 +178,11 @@ func (s *Server) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	return s.serve(ctx, ln)
+}
+
+func (s *Server) serve(ctx context.Context, ln net.Listener) error {
+	defer ln.Close()
 	scheme := "http"
 	if s.opt.TLS {
 		cert, err := certificate(s.opt.DataDir)
@@ -182,7 +191,18 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		ln, scheme = tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}), "https"
 	}
-	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
+	srv := &http.Server{Handler: s.Handler(), ReadTimeout: 30 * time.Second, WriteTimeout: 5 * time.Minute, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
+	var connections atomic.Int32
+	srv.ConnState = func(c net.Conn, state http.ConnState) {
+		switch state {
+		case http.StateNew:
+			if connections.Add(1) > 256 {
+				_ = c.Close()
+			}
+		case http.StateClosed, http.StateHijacked:
+			connections.Add(-1)
+		}
+	}
 	srv.RegisterOnShutdown(s.hub.close)
 	work, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -191,12 +211,12 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.downloads.Run(work)
 	log.Printf("Cefiro GPU Manager %s listening on %s://%s", s.opt.Version, scheme, ln.Addr())
 	log.Print(s.mode())
+	var err error
 	failed := make(chan error, 1)
 	go func() { failed <- srv.Serve(ln) }()
 	select {
-	case err := <-failed:
-		s.hold.Release()
-		return err
+	case err = <-failed:
+		// A permanent listener error must drain in-flight jobs too.
 	case <-ctx.Done():
 	}
 	s.engine.Stop()
@@ -204,7 +224,7 @@ func (s *Server) Run(ctx context.Context) error {
 	if s.engine.Busy() {
 		log.Print("a change is in progress: waiting for it to finish before stopping")
 	}
-	err = s.engine.WaitIdle(context.Background())
+	err = errors.Join(err, s.engine.WaitIdle(context.Background()))
 	s.hold.Release()
 	end, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -267,6 +287,12 @@ func (s *Server) Handler() http.Handler {
 			reply(w, http.StatusUnauthorized, errorBody{Error: textUnauthorized})
 			return
 		}
+		// Only authenticated uploads need a longer body deadline.
+		if r.Method == http.MethodPost && r.URL.Path == "/api/firmware/images" {
+			rc := http.NewResponseController(w)
+			_ = rc.SetReadDeadline(time.Now().Add(15 * time.Minute))
+			_ = rc.SetWriteDeadline(time.Now().Add(20 * time.Minute))
+		}
 		api.ServeHTTP(w, r)
 	})
 	mux := http.NewServeMux()
@@ -279,7 +305,32 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /d/{code}", s.downloads)
 	mux.Handle("GET /d/{code}/{file}", s.downloads)
 	mux.Handle("/", s.static()) // "GET /" would clash with "/api/"
-	return headers(http.NewCrossOriginProtection().Handler(mux))
+	next := http.NewCrossOriginProtection().Handler(mux)
+	names := map[string]bool{"localhost": true}
+	add := func(name string) {
+		if name != "" {
+			names[strings.ToLower(strings.TrimSuffix(name, "."))] = true
+		}
+	}
+	name, _ := os.Hostname()
+	add(name)
+	bind, _, _ := net.SplitHostPort(s.opt.Listen)
+	add(bind)
+	for _, v := range strings.Split(s.opt.AllowedHosts, ",") {
+		add(strings.TrimSpace(v))
+	}
+	return headers(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name := r.Host
+		if n, _, err := net.SplitHostPort(name); err == nil {
+			name = n
+		}
+		name = strings.TrimSuffix(strings.ToLower(name), ".")
+		if net.ParseIP(strings.Trim(name, "[]")) == nil && !names[name] {
+			http.Error(w, "Unexpected host", http.StatusMisdirectedRequest)
+			return
+		}
+		next.ServeHTTP(w, r)
+	}))
 }
 
 func headers(next http.Handler) http.Handler {

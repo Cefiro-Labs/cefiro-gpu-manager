@@ -58,8 +58,8 @@
   }
   function setPace(ms: number) {
     const f = ms / pace
-    for (const v of draft.vfs) v.quantumMs = Math.max(1, Math.round((v.quantumMs || pace) * f))
-    draft.hostQuantumMs = Math.max(1, Math.round((draft.hostQuantumMs || pace) * f))
+    for (const v of draft.vfs) if (v.quantumMs) v.quantumMs = Math.max(1, Math.round(v.quantumMs * f))
+    if (draft.hostQuantumMs) draft.hostQuantumMs = Math.max(1, Math.round(draft.hostQuantumMs * f))
     draft.paceMs = ms
   }
   const normalized = (c: SRIOVConfig): SRIOVConfig => ({ ...c, paceMs: c.paceMs || normal(c) })
@@ -160,13 +160,20 @@
     }),
   )
 
-  function resize(i: number, delta: number): number {
+  function bounds(i: number) {
     const a = draft.vfs[i]
     const b = draft.vfs[i + 1]
-    if (!a) return 0
+    if (!a) return { min: 0, max: 0, value: 0 }
     const minDelta = -Math.max(0, a.vramMib - Math.min(grain, a.vramMib))
     const maxDelta = b ? Math.max(0, b.vramMib - Math.min(grain, b.vramMib)) : Math.max(0, free - reserve)
-    const d = Math.max(minDelta, Math.min(delta, maxDelta))
+    return { min: a.vramMib + minDelta, max: a.vramMib + maxDelta, value: a.vramMib }
+  }
+  function resize(i: number, delta: number): number {
+    const a = draft.vfs[i]
+    if (!a) return 0
+    const b = draft.vfs[i + 1]
+    const range = bounds(i)
+    const d = Math.max(range.min, Math.min(a.vramMib + delta, range.max)) - a.vramMib
     a.vramMib += d
     if (b) b.vramMib -= d
     return d
@@ -310,7 +317,7 @@
               </p>
             </Help>
           </div>
-          <Strip segments={memory} label={t('Memoria de cada partición', 'Memory of each partition')} step={grain} gib={free < 0 ? 0 : usable / 1024} onmove={g.sriov.canVram ? resize : undefined} />
+          <Strip segments={memory} label={t('Memoria de cada partición', 'Memory of each partition')} step={grain} {bounds} gib={free < 0 ? 0 : usable / 1024} onmove={g.sriov.canVram ? resize : undefined} />
         </div>
         <div>
           <div class="helped">
@@ -320,6 +327,9 @@
           <Strip segments={time} label={t('Parte del tiempo de GPU', 'Share of the GPU time')} height={40} />
         </div>
 
+        {#if draft.vfs.some((v) => !v.vramMib)}
+          <Notice level="warn" title={t('Hay particiones sin memoria. Reparte la memoria o quita esas particiones.', 'Some partitions have no memory. Redistribute the memory or remove those partitions.')} />
+        {/if}
         {#if without}<Notice level="warn" title={without} />{/if}
 
         <div class="box">
@@ -427,13 +437,13 @@
 
       <div class="row foot">
         {#if draft.vfs.length}
-          <button class="btn primary" disabled={over || draft.vfs.length > g.totalVfs || kept || app.planning} onclick={() => app.propose({ kind: 'sriov.apply', gpu: g.bdf, sriov: $state.snapshot(draft) as SRIOVConfig })}>{same && !kept ? t('Guardar este reparto', 'Save this split') : t('Revisar y aplicar', 'Review and apply')}</button>
+          <button class="btn primary" disabled={over || draft.vfs.length > g.totalVfs || kept || app.planning} onclick={() => app.propose({ kind: 'sriov.apply', gpu: g.bdf, sriov: $state.snapshot(draft) as SRIOVConfig }, () => draft)}>{same && !kept ? t('Guardar este reparto', 'Save this split') : t('Revisar y aplicar', 'Review and apply')}</button>
         {/if}
         {#if changed}<button class="btn" onclick={discard}>{t('Descartar cambios', 'Discard changes')}</button>{/if}
         {#if kept && atBoot?.ours}<span class="small muted">{t('Ya está así, y Cefiro lo repite en cada arranque', 'It is already like this, and Cefiro repeats it at every boot')}</span>
         {:else if kept}<span class="small muted">{t('Ya está así', 'It is already like this')}</span>
         {:else if atBoot?.ours && draft.vfs.length && !same}<span class="small muted">{t('Cefiro lo repite en cada arranque', 'Cefiro repeats it at every boot')}</span>{/if}
-        {#if g.vfs.length || g.sriov.desired}<button class="btn quiet remove" disabled={app.planning} onclick={() => app.propose({ kind: 'sriov.disable', gpu: g.bdf })}>{g.vfs.length ? t('Quitar todas las particiones', 'Remove all partitions') : t('Quitar el reparto guardado', 'Remove the saved split')}</button>{/if}
+        {#if g.vfs.length || g.sriov.desired}<button class="btn quiet remove" disabled={app.planning} onclick={() => app.propose({ kind: 'sriov.disable', gpu: g.bdf }, () => draft)}>{g.vfs.length ? t('Quitar todas las particiones', 'Remove all partitions') : t('Quitar el reparto guardado', 'Remove the saved split')}</button>{/if}
       </div>
     </section>
   {/if}
