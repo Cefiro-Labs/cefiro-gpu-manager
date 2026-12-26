@@ -33,7 +33,8 @@ type Cmd struct {
 	Env     []string
 	Timeout time.Duration
 	// OnLine receives output as it is produced. "\r" also ends a line, so that
-	// progress bars can be followed.
+	// progress bars can be followed. Stdout and stderr may call it concurrently.
+	// The real host retains at most 256 KiB of each line.
 	OnLine func(line string)
 	// MustFinish is for a command that is dangerous to interrupt, such as writing
 	// firmware. It is never killed, not even when Timeout is over: Run then gives
@@ -70,9 +71,11 @@ func Quote(s string) string {
 
 // Result is the outcome of a command that did start.
 type Result struct {
-	Code   int
-	Stdout string
-	Stderr string
+	Code       int
+	Stdout     string
+	Stderr     string
+	Incomplete bool // a descendant kept the command's output open
+	Truncated  bool // stdout exceeded the capture limit
 }
 
 // Host gives access to the managed machine.
@@ -182,6 +185,9 @@ func Output(ctx context.Context, h Host, c Cmd) (string, error) {
 	}
 	if r.Code != 0 {
 		return strings.TrimSpace(r.Stdout), errors.New(c.Name + ": exit status " + strconv.Itoa(r.Code) + ": " + strings.TrimSpace(r.Stderr))
+	}
+	if r.Incomplete || (r.Truncated && c.OnLine == nil) {
+		return "", errors.New(c.Name + ": incomplete output")
 	}
 	return strings.TrimSpace(r.Stdout), nil
 }

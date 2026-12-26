@@ -71,6 +71,7 @@ type Engine struct {
 
 	mu       sync.Mutex
 	stopping bool
+	checking bool
 	plans    map[string]*Plan
 	jobs     []*Job
 	running  *Job
@@ -105,8 +106,8 @@ func (g *Engine) Submit(p *Plan) *Plan {
 	// JSON consumers expect lists, never null.
 	p.Notices, p.Changes = append([]Notice{}, p.Notices...), append([]Change{}, p.Changes...)
 	p.Steps, p.AfterDo = append([]Step{}, p.Steps...), append([]Notice{}, p.AfterDo...)
-	if p.Fingerprint != nil {
-		p.fingerprint = p.Fingerprint()
+	if p.Fingerprint != nil && p.fingerprint == nil {
+		p.Expect(p.Fingerprint())
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -155,13 +156,13 @@ func (g *Engine) Apply(id string, a Approval) (*Job, error) {
 	if p == nil || time.Now().After(p.Expires) {
 		return nil, ErrUnknown
 	}
-	if g.host.Info().ReadOnly && !p.Local {
+	if (g.host.Info().ReadOnly || g.host.Info().Problem != "") && !p.Local {
 		return nil, ErrLocked
 	}
 	if p.Blocked() {
 		return nil, ErrBlocked
 	}
-	if g.running != nil {
+	if g.running != nil || g.checking {
 		return nil, ErrBusy
 	}
 	acked := map[string]bool{}
@@ -176,7 +177,20 @@ func (g *Engine) Apply(id string, a Approval) (*Job, error) {
 	if p.Phrase != "" && a.Phrase != p.Phrase {
 		return nil, ErrPhrase
 	}
-	if p.Fingerprint != nil && p.Fingerprint() != p.fingerprint {
+	// Hardware reads may block. Serialize approvals without blocking job readers.
+	g.checking = true
+	valid := func() bool {
+		g.mu.Unlock()
+		defer func() { g.mu.Lock(); g.checking = false }()
+		return p.current()
+	}()
+	if g.stopping {
+		return nil, ErrStopping
+	}
+	if g.plans[id] != p || time.Now().After(p.Expires) {
+		return nil, ErrUnknown
+	}
+	if !valid {
 		delete(g.plans, id)
 		return nil, ErrStale
 	}
@@ -305,9 +319,11 @@ func safely(f func() error) (err error) {
 }
 
 func (g *Engine) edit(f func()) {
-	g.mu.Lock()
-	f()
-	g.mu.Unlock()
+	func() {
+		g.mu.Lock()
+		defer g.mu.Unlock()
+		f()
+	}()
 	g.notify()
 }
 
@@ -450,7 +466,9 @@ func (g *Engine) Jobs() []*Job {
 	defer g.mu.Unlock()
 	out := []*Job{}
 	for i := len(g.jobs) - 1; i >= 0; i-- {
-		c := g.copy(g.jobs[i])
+		v := *g.jobs[i]
+		v.Steps = append([]JobStep{}, v.Steps...)
+		c := &v
 		c.Log = []Line{}
 		out = append(out, c)
 	}

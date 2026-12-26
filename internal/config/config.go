@@ -221,6 +221,13 @@ func (s *Store) Saver(g *model.GPU) Saver {
 	return func(f func(*Card)) error { return s.UpdateCard(g, f) }
 }
 
+// Pending reports decisions saved locally that the boot service has yet to receive.
+func (s *Store) Pending(bdf string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.owed[bdf] != (Decisions{})
+}
+
 // UpdateCard changes the configuration of a card and saves.
 func (s *Store) UpdateCard(g *model.GPU, f func(*Card)) error {
 	return s.Update(func(c *Config) error {
