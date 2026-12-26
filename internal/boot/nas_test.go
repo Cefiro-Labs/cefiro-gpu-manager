@@ -281,22 +281,26 @@ esac
 // Whatever a script has in it, reading it ends, and soon.
 func TestOddScripts(t *testing.T) {
 	const w = "echo 4 > /sys/bus/pci/devices/0000:03:00.0/sriov_numvfs\n"
-	vars, funcs, many := "", "", ""
+	limit := 5 * time.Second
+	if testing.CoverMode() != "" {
+		limit *= 6 // instrumented parsing checks termination, not production speed
+	}
+	var vars, funcs, many strings.Builder
 	for i := range 9000 {
-		many += fmt.Sprintf("a=%d\n", i)
-		vars += fmt.Sprintf("V%d=$V%d\n", i, i+1)
-		funcs += fmt.Sprintf("f%d() { f%d; }\n", i, i+1)
+		fmt.Fprintf(&many, "a=%d\n", i)
+		fmt.Fprintf(&vars, "V%d=$V%d\n", i, i+1)
+		fmt.Fprintf(&funcs, "f%d() { f%d; }\n", i, i+1)
 	}
 	m := &machine{gpus: []*model.GPU{{BDF: "0000:03:00.0", Device: "e212"}, {}}}
 	for name, s := range map[string]string{
-		"variables": vars + "echo $V0 > $V1/sriov_numvfs\n" + w, "functions": funcs + "f0\n" + w, "commands": strings.Repeat("$(", 60000) + "\n" + w,
+		"variables": vars.String() + "echo $V0 > $V1/sriov_numvfs\n" + w, "functions": funcs.String() + "f0\n" + w, "commands": strings.Repeat("$(", 60000) + "\n" + w,
 		"quotes": strings.Repeat("\"'", 60000) + "\n" + w, "cases": strings.Repeat("case $1 in\na)\n", 9000) + w, "blocks": strings.Repeat("if a; then\n", 9000) + w,
-		"one line": strings.Repeat("echo 4 > x/sriov_numvfs;", 5000), "values": many + strings.Repeat("echo "+strings.Repeat("$a", 1900)+"\n", 30) + w, "bytes": "\x00\xff;;)(}{\n" + w, "doubling": "A=$B$B$B$B$B$B$B$B\nB=$C$C$C$C$C$C$C$C\nC=$D$D$D$D$D$D$D$D\nD=$E$E$E$E$E$E$E$E\nE=$A$A$A$A\necho 4 > $A/sriov_numvfs\n",
+		"one line": strings.Repeat("echo 4 > x/sriov_numvfs;", 5000), "values": many.String() + strings.Repeat("echo "+strings.Repeat("$a", 1900)+"\n", 30) + w, "bytes": "\x00\xff;;)(}{\n" + w, "doubling": "A=$B$B$B$B$B$B$B$B\nB=$C$C$C$C$C$C$C$C\nC=$D$D$D$D$D$D$D$D\nD=$E$E$E$E$E$E$E$E\nE=$A$A$A$A\necho 4 > $A/sriov_numvfs\n",
 	} {
 		start := time.Now()
 		p, _ := part(uncommented(s), "a", true)
 		m.does(rival{parts: []string{p}}, m.gpus[0])
-		if d := time.Since(start); d > 5*time.Second {
+		if d := time.Since(start); d > limit {
 			t.Errorf("%s: %s", name, d)
 		} else if testing.Verbose() {
 			t.Logf("%s: %s", name, d)

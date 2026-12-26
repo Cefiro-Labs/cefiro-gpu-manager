@@ -122,7 +122,7 @@ var tools = []*imageTool{
 			// Whoever loads xe, in the image or later, goes through the script first.
 			// It works with both kinds of image, busybox and systemd.
 			return []file{
-				{script, "/usr/local/sbin/cefiro-gpu-manager-bind", header + reserve(es) + "exit 0\n"},
+				{script, "/usr/local/sbin/cefiro-gpu-manager-bind", header + reserveWith(es, "modprobe --ignore-install") + "exit 0\n"},
 				{i18n.T("Hace que el script se ejecute siempre antes de cargar xe", "Makes the script always run before xe is loaded"), "/etc/modprobe.d/cefiro-gpu-manager.conf",
 					"# Managed by cefiro-gpu-manager.\n" +
 						"install xe /usr/local/sbin/cefiro-gpu-manager-bind; /usr/bin/modprobe --ignore-install xe $CMDLINE_OPTS\n" +
@@ -192,7 +192,10 @@ const header = `#!/bin/sh
 
 // reserve writes the body of the script. It is a subshell because dracut sources
 // it: an "exit" would take the whole boot along.
-func reserve(es []entry) string {
+func reserve(es []entry) string { return reserveWith(es, "modprobe") }
+
+// With mkinitcpio the bind script is itself an install hook for vfio_pci.
+func reserveWith(es []entry, load string) string {
 	var b strings.Builder
 	b.WriteString(`(
 read -r cmdline < /proc/cmdline
@@ -228,7 +231,7 @@ want() {
 		b.WriteString("\n")
 	}
 	b.WriteString(`[ -n "$vfio" ] || exit 0
-modprobe vfio-pci
+` + load + ` vfio-pci
 # A vfio-pci built into the kernel has already looked, and will not look again.
 for dev in $vfio; do echo "$dev" > /sys/bus/pci/drivers_probe; done
 )

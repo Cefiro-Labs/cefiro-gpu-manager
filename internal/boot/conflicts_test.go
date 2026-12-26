@@ -392,11 +392,16 @@ func TestRivals(t *testing.T) {
 			if k := st.Cards[0].Conflicts; c.line != "" && (len(k) != 1 || k[0].Line != c.line) {
 				t.Errorf("%+v", k)
 			}
-			for _, p := range []*plan.Plan{r.service(true), r.mode(model.ModeVFIO)} {
+			build := []func() *plan.Plan{func() *plan.Plan { return r.service(true) }, func() *plan.Plan { return r.mode(model.ModeVFIO) }}
+			for _, makePlan := range build {
+				p := makePlan()
 				if (notice(p, "legacy") != nil) != (c.line != "") {
 					t.Errorf("%+v", p.Notices)
 				}
-				r.must(p)
+			}
+			// Each successful change invalidates plans reviewed before it.
+			for _, makePlan := range build {
+				r.must(makePlan())
 				if on := r.h.Exists("/etc/systemd/system/multi-user.target.wants/" + c.unit); on != (c.line == "") {
 					t.Fatalf("enabled: %v", on)
 				}
@@ -438,11 +443,16 @@ func TestRivals(t *testing.T) {
 					t.Errorf("%+v", k)
 				}
 			}
-			for _, p := range []*plan.Plan{r.service(true), r.mode(model.ModeSRIOV), r.mode(model.ModeVFIO)} {
+			build := []func() *plan.Plan{func() *plan.Plan { return r.service(true) }, func() *plan.Plan { return r.mode(model.ModeSRIOV) }, func() *plan.Plan { return r.mode(model.ModeVFIO) }}
+			for _, makePlan := range build {
+				p := makePlan()
 				if notice(p, "legacy") != nil || notice(p, "conflicts") != nil {
 					t.Errorf("%+v", p.Notices)
 				}
-				r.must(p)
+			}
+			// Each successful change invalidates plans reviewed before it.
+			for _, makePlan := range build {
+				r.must(makePlan())
 				if !r.h.Exists(wants) {
 					t.Fatal("it was disabled")
 				}

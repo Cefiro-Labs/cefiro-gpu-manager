@@ -658,7 +658,7 @@ func TestModeWarnings(t *testing.T) {
 	screen := sim.B50(3)
 	screen.BootVGA = true
 	noOffer := func(h *sim.Host) {
-		_ = h.WriteFile("/sys/bus/pci/devices/0000:03:00.0/sriov_totalvfs", []byte("0\n"), 0o644)
+		h.Set("/sys/bus/pci/devices/0000:03:00.0/sriov_totalvfs", "0\n")
 	}
 	for _, c := range []struct {
 		name    string

@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"cefiro-gpu-manager/internal/host"
 )
 
 // param is a kernel parameter.
@@ -121,6 +123,9 @@ func tokensLoose(line string) [][2]int {
 	}
 	return out
 }
+
+// Recovery reports whether this boot asks Cefiro to skip automatic changes.
+func Recovery(h host.Host) bool { return isOff(text(h, "/proc/cmdline")) }
 
 // isOff reports whether cefiro-gpu-manager.off=1 (or underscore variant) is set on line,
 // even when the command line has malformed quoting.
@@ -495,7 +500,11 @@ func editLines(text string, edits []edit, pick func(line string) int) (string, e
 		if err != nil {
 			return "", err
 		}
-		b.WriteString(l[:at] + now)
+		b.WriteString(l[:at])
+		if at > 0 && strings.TrimSpace(now) != "" && !strings.ContainsAny(l[at-1:at], " \t") && !strings.ContainsAny(now[:1], " \t") {
+			b.WriteByte(' ')
+		}
+		b.WriteString(now)
 	}
 	return b.String(), nil
 }

@@ -172,6 +172,14 @@ func (a access) replace(e *plan.Exec, p string, write func(fs.FileMode) error) e
 // access when it belongs to the person.
 func (c *change) remember(e *plan.Exec, p string) (was *access, err error) {
 	old, missing := e.Host.ReadFile(p)
+	if missing != nil && !errors.Is(missing, fs.ErrNotExist) {
+		return nil, fmt.Errorf("reading %s before changing it: %w", p, missing)
+	}
+	if missing != nil {
+		if _, err := e.Host.Readlink(p); err == nil {
+			return nil, fmt.Errorf("cannot back up dangling link %s", p)
+		}
+	}
 	if missing == nil && !ours(p) {
 		a, err := accessOf(e, p)
 		if err != nil {
