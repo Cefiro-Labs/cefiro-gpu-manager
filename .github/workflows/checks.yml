@@ -56,3 +56,18 @@ jobs:
           docker run -d --name demo -e CEFIRO_GPU_MANAGER_DEMO=1 cefiro-gpu-manager
           docker run --rm --network container:demo -v "$PWD/web/test":/src:ro mcr.microsoft.com/playwright:v1.63.0-noble \
             sh -euc 'mkdir /w && cd /w && npm i playwright@1.63.0 && cp /src/* . && node --test'
+
+  security:
+    name: Security and race checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Go race detector and govulncheck
+        run: |
+          docker run --rm -v "$PWD":/src -w /src golang:1.27 sh -euc '
+            go test -race ./cmd/... ./internal/config ./internal/downloads ./internal/fetch ./internal/fwimage ./internal/guests ./internal/host ./internal/origin ./internal/plan ./internal/platform ./internal/sim ./internal/sriov ./internal/telemetry ./internal/tuning
+            go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+          '
+      - name: Web dependency audit
+        run: docker run --rm -v "$PWD/web":/web -w /web node:24-alpine sh -euc 'npm audit --audit-level=high'
