@@ -335,6 +335,7 @@ func (m *Manager) PlanGuard(ctx context.Context, gpus []*model.GPU, block bool) 
 	if installed {
 		p.Add(m.reload(b != "" || inh))
 	}
+	p.Expect(file + "\n" + conf)
 	p.Fingerprint = func() string { f, c := guardFile(m.h); return f + "\n" + c }
 	return p, nil
 }

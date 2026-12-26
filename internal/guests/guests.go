@@ -3,7 +3,9 @@
 package guests
 
 import (
+	"cefiro-gpu-manager/internal/i18n"
 	"cmp"
+	"errors"
 	"os"
 	"slices"
 	"strconv"
@@ -31,7 +33,8 @@ func fill(h host.Host, gpus []*model.GPU, exact bool) {
 			bdfs = append(bdfs, v.BDF)
 		}
 	}
-	open, conf, ids := scan(h, bdfs, exact), configured(h, bdfs), Defined(h)
+	open, _ := scan(h, bdfs, exact)
+	conf, ids := configured(h, bdfs), Defined(h)
 	var all []*model.User
 	users := func(bdf string) []model.User {
 		us := Merge(open[bdf], conf[bdf])
@@ -90,7 +93,14 @@ func Holders(h host.Host, bdf string) []model.User { return Open(h, bdf)[bdf] }
 // name renderD128, so the real device is asked to the driver. That may wake the
 // GPU, which is why Fill settles for the name.
 func Open(h host.Host, bdfs ...string) map[string][]model.User {
-	out := scan(h, bdfs, true)
+	out, _ := CheckedOpen(h, bdfs...)
+	return out
+}
+
+// CheckedOpen distinguishes an idle device from an incomplete process list.
+// Callers about to change the host must check the error.
+func CheckedOpen(h host.Host, bdfs ...string) (map[string][]model.User, error) {
+	out, err := scan(h, bdfs, true)
 	var all []*model.User
 	for _, us := range out {
 		for i := range us {
@@ -100,7 +110,7 @@ func Open(h host.Host, bdfs ...string) map[string][]model.User {
 	if len(all) > 0 {
 		distinct(all, Defined(h))
 	}
-	return out
+	return out, err
 }
 
 // Merge joins who has a device open with who is configured to use it. A guest in
@@ -171,30 +181,38 @@ func nodes(h host.Host, bdfs []string) map[string]*node {
 }
 
 // scan looks for the devices among the open files of every process.
-func scan(h host.Host, bdfs []string, exact bool) map[string][]model.User {
+func scan(h host.Host, bdfs []string, exact bool) (map[string][]model.User, error) {
 	out := make(map[string][]model.User, len(bdfs))
 	for _, b := range bdfs {
 		out[b] = []model.User{}
 	}
 	starting(h, out)
 	nodes := nodes(h, bdfs)
-	if len(nodes) == 0 {
-		return out
+	incomplete := h.Info().Problem != ""
+	if len(nodes) == 0 && !incomplete {
+		return out, nil
 	}
 	self := ""
 	if !h.Info().Simulated {
 		self = strconv.Itoa(os.Getpid())
 	}
-	pids, _ := h.ReadDir("/proc")
+	pids, err := h.ReadDir("/proc")
+	incomplete = incomplete || err != nil || len(pids) == 0
 	for _, pid := range pids {
 		if pid[0] < '1' || pid[0] > '9' || pid == self {
 			continue
 		}
 		dir := "/proc/" + pid
-		fds, _ := h.ReadDir(dir + "/fd")
+		fds, err := h.ReadDir(dir + "/fd")
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			incomplete = true
+		}
 		var who *model.User
 		for _, fd := range fds {
 			t, err := h.Readlink(dir + "/fd/" + fd)
+			if err != nil && !errors.Is(err, os.ErrNotExist) {
+				incomplete = true
+			}
 			if err != nil || !strings.HasPrefix(t, "/dev/") {
 				continue
 			}
@@ -222,7 +240,10 @@ func scan(h host.Host, bdfs []string, exact bool) map[string][]model.User {
 			}
 		}
 	}
-	return out
+	if incomplete {
+		return out, i18n.Err("No se puede comprobar qué procesos del host están usando la tarjeta.", "Cannot check which host processes are using the card.")
+	}
+	return out, nil
 }
 
 // drmDevice reads the PCI address behind an open DRM file.

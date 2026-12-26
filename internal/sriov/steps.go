@@ -144,7 +144,11 @@ func (j *job) free(ns []int) op {
 			}
 		}
 		var by []model.User
-		for _, us := range guests.Open(e.Host, ids...) {
+		open, err := guests.CheckedOpen(e.Host, ids...)
+		if err != nil {
+			return err
+		}
+		for _, us := range open {
 			by = append(by, us...)
 		}
 		return held(by)
@@ -177,6 +181,9 @@ func (j *job) clear(e *plan.Exec) error {
 		if err := j.attr(e, pci.Dev(j.bdf, "sriov_numvfs"), "0"); err != nil {
 			return explain(e, err)
 		}
+	}
+	if host.ReadIntOr(e.Host, pci.Dev(j.bdf, "sriov_numvfs"), -1) != 0 || len(pci.Read(e.Host, j.bdf).VFs) != 0 {
+		return i18n.Err("No se ha podido confirmar que se quitaran las particiones.", "Could not confirm that the partitions were removed.")
 	}
 	if f := j.restore(); f != "" {
 		if err := j.attr(e, f, "1"); err != nil {

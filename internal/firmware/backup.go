@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -123,7 +124,7 @@ func (m *Manager) Backup(bdf, name string) string {
 func (m *Manager) PlanBackup(ctx context.Context, g *model.GPU) (*plan.Plan, error) {
 	regions := m.regions(g.BDF)
 	name := strings.Trim(reOdd.ReplaceAllString(strings.ToLower(g.Model), "-"), "-")
-	file := filepath.Join(m.dir, "backups", backupPrefix(g.BDF)+time.Now().Format("20060102-150405")+"_"+name+".zip")
+	file := filepath.Join(m.dir, "backups", backupPrefix(g.BDF)+time.Now().Format("20060102-150405")+"-"+rand.Text()+"_"+name+".zip")
 	p := &plan.Plan{Kind: "firmware.backup", GPU: g.BDF, Local: true, Risk: plan.RiskSafe,
 		Title: i18n.F("Copiar la memoria de firmware de la %[1]s", "Copy the firmware memory of the %[1]s", g.Model),
 		Summary: i18n.T("Lee el chip de memoria de la tarjeta y guarda la copia en los datos de Cefiro. A la tarjeta no se le escribe nada.",
@@ -234,7 +235,7 @@ func (m *Manager) backup(e *plan.Exec, g *model.GPU, regions []region, file stri
 	if err := errors.Join(put("SHA256SUMS", sums.Bytes()), put("card.json", b), z.Close()); err != nil {
 		return err
 	}
-	if err := WriteFile(file, out.Bytes()); err != nil {
+	if err := publish(file, out.Bytes(), os.Link); err != nil {
 		return err
 	}
 	e.Log("kept in %s", file)

@@ -71,7 +71,7 @@ func readCab(b []byte) (files []file, err error) {
 	}
 	for range count {
 		size, start, folder := int(le.Uint32(b[offset:])), int(le.Uint32(b[offset+4:])), int(le.Uint16(b[offset+8:]))
-		if listed += size; listed > len(b) {
+		if listed += size; listed > len(b) || folder >= len(contents) || start > len(contents[folder])-size {
 			return nil, errCab
 		}
 		offset += 16
