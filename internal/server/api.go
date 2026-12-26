@@ -71,7 +71,7 @@ func status(err error) int {
 func decode(r *http.Request, v any) error {
 	d := json.NewDecoder(http.MaxBytesReader(nil, r.Body, 1<<20))
 	d.DisallowUnknownFields()
-	if err := d.Decode(v); err != nil {
+	if err := d.Decode(v); err != nil || d.Decode(new(any)) != io.EOF {
 		return errBody
 	}
 	return nil
@@ -103,11 +103,14 @@ func (s *Server) routes(m *http.ServeMux) {
 		return s.fw.State(r.Context(), g, r.URL.Query().Get("refresh") != ""), nil
 	}))
 	m.HandleFunc("POST /api/gpus/{bdf}/firmware/protect", card(func(r *http.Request, g *model.GPU) (any, error) {
-		var b struct{ Protected bool }
+		var b struct{ Protected *bool }
 		if err := decode(r, &b); err != nil {
 			return nil, err
 		}
-		return nil, s.store.UpdateCard(g, func(c *config.Card) { c.UnlockFWData = !b.Protected })
+		if b.Protected == nil {
+			return nil, errBody
+		}
+		return nil, s.store.UpdateCard(g, func(c *config.Card) { c.UnlockFWData = !*b.Protected })
 	}))
 	m.HandleFunc("GET /api/gpus/{bdf}/tuning", card(func(r *http.Request, g *model.GPU) (any, error) {
 		p := s.fw.State(r.Context(), g, false).Profile
@@ -161,19 +164,41 @@ func (s *Server) routes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/bundle", s.getBundle)
 	m.HandleFunc("GET /api/config", handle(func(*http.Request) (any, error) { return s.store.Get(), nil }))
 	m.HandleFunc("PUT /api/config/settings", handle(func(r *http.Request) (any, error) {
-		n := s.store.Get().Settings // what is not said stays: 0 would turn a warning off
-		if err := decode(r, &n); err != nil {
+		var patch struct {
+			Polling    *string
+			AlertTempC *int
+			Downloads  *string
+			IntelNews  *bool
+		}
+		if err := decode(r, &patch); err != nil {
 			return nil, err
 		}
-		if !slices.Contains([]string{"adaptive", "always", "viewers"}, n.Polling) || n.AlertTempC < 0 || n.AlertTempC > 120 || n.Downloads != "" && !slices.Contains(downloads.Modes, n.Downloads) {
-			return nil, errBody
-		}
-		err := s.store.Update(func(c *config.Config) error { c.Settings = n; return nil })
+		err := s.store.Update(func(c *config.Config) error {
+			n := &c.Settings
+			if patch.Polling != nil {
+				n.Polling = *patch.Polling
+			}
+			if patch.AlertTempC != nil {
+				n.AlertTempC = *patch.AlertTempC
+			}
+			if patch.Downloads != nil {
+				n.Downloads = *patch.Downloads
+			}
+			if patch.IntelNews != nil {
+				n.IntelNews = *patch.IntelNews
+			}
+			if !slices.Contains([]string{"adaptive", "always", "viewers"}, n.Polling) || n.AlertTempC < 0 || n.AlertTempC > 120 || n.Downloads != "" && !slices.Contains(downloads.Modes, n.Downloads) {
+				return errBody
+			}
+			return nil
+		})
 		s.downloads.Poke()
 		return nil, err
 	}))
 
 	m.HandleFunc("POST /api/demo/{action}", handle(func(r *http.Request) (any, error) {
+		s.demoMu.Lock()
+		defer s.demoMu.Unlock()
 		f := s.opt.Demo[r.PathValue("action")]
 		if f == nil || s.engine.Busy() {
 			return nil, errBody
@@ -325,6 +350,22 @@ func (s *Server) postPlan(r *http.Request) (any, error) {
 			return nil, i18n.Err("Se está escribiendo el firmware de esta tarjeta. No se puede cambiar nada más en ella hasta que termine.", "This card's firmware is being written. Nothing else can be changed on it until that ends.")
 		}
 	}
+	var decision func() string
+	var initial string
+	if g != nil && (q.Kind == "sriov.apply" || q.Kind == "sriov.disable" || q.Kind == "tuning.apply") {
+		decision = func() string {
+			c := s.store.Card(g)
+			var fields []any
+			if q.Kind == "tuning.apply" {
+				fields = []any{c.Tuning, c.BootPower}
+			} else {
+				fields = []any{c.Mode, c.SRIOV, c.Staged}
+			}
+			b, _ := json.Marshal(fields)
+			return string(b)
+		}
+		initial = decision()
+	}
 	p, err := s.plan(r.Context(), st, g, q)
 	if err != nil {
 		return nil, err
@@ -338,6 +379,24 @@ func (s *Server) postPlan(r *http.Request) (any, error) {
 	if p.Local {
 		return s.local.Submit(p), nil
 	}
+	if s.host.Info().Problem != "" {
+		p.Block("host-access", i18n.T("No se puede comprobar el uso de la tarjeta", "Cannot check whether the card is in use"), i18n.T("Cefiro no tiene acceso completo al host.", "Cefiro does not have full access to the host."), i18n.T("Revisa los permisos y el espacio de procesos del contenedor.", "Check the container permissions and process namespace."))
+	}
+	if decision != nil {
+		p.Require(func() bool { return decision() == initial })
+	}
+	if g != nil && p.OnSuccess != nil && (decision != nil || q.Kind == "boot.mode") {
+		save := p.OnSuccess
+		p.OnSuccess = func() error {
+			if err := save(); err != nil {
+				return err
+			}
+			if s.store.Pending(g.BDF) {
+				return i18n.Err("Guardado en Cefiro, pero el servicio de arranque aún no tiene los cambios. Se reintentará. Compruébalo antes de reiniciar.", "Saved in Cefiro, but the boot service has not received the changes yet. Cefiro will retry. Check before restarting.")
+			}
+			return nil
+		}
+	}
 	return s.engine.Submit(p), nil
 }
 
@@ -346,7 +405,7 @@ func (s *Server) postPlan(r *http.Request) (any, error) {
 // in between somebody else may have written an FWDATA that takes partitions away.
 var answerIn, recent = 6 * time.Second, time.Minute
 
-func (s *Server) plan(ctx context.Context, st *model.State, g *model.GPU, q planRequest) (*plan.Plan, error) {
+func (s *Server) plan(ctx context.Context, st *model.State, g *model.GPU, q planRequest) (result *plan.Plan, failure error) {
 	h := s.host
 	fw := map[string]*model.FirmwareState{}
 	switch q.Kind {
@@ -358,6 +417,21 @@ func (s *Server) plan(ctx context.Context, st *model.State, g *model.GPU, q plan
 			cards = slices.DeleteFunc(slices.Clone(cards), func(c *model.GPU) bool { return c.BDF == g.BDF })
 		}
 		fw = s.fw.Within(ctx, cards, recent, answerIn)
+		// Keep the readings that determined the restart warnings. A later
+		// refresh can change them without changing any live PCI attribute.
+		var checks []func() bool
+		for _, card := range cards {
+			if f := fw[card.BDF]; f != nil {
+				checks = append(checks, s.fw.StillCurrent(card, f))
+			}
+		}
+		defer func() {
+			if failure == nil && result != nil {
+				for _, check := range checks {
+					result.Require(check)
+				}
+			}
+		}()
 		// A reading notes down what it finds, and what was known of the cards may no longer hold.
 		if slices.ContainsFunc(cards, func(c *model.GPU) bool { return nextVFs(h, c, s.store.Card(c)) != c.NextVFs }) {
 			s.state.drop()

@@ -82,7 +82,7 @@ func TestHealthURL(t *testing.T) {
 	} {
 		t.Setenv("CEFIRO_GPU_MANAGER_LISTEN", c.listen)
 		t.Setenv("CEFIRO_GPU_MANAGER_TLS", c.tls)
-		got, err := healthURL()
+		got, err := healthURL(env("CEFIRO_GPU_MANAGER_LISTEN", ":8650"))
 		if err != nil || got != c.want {
 			t.Errorf("listen=%q tls=%q: got %q (%v), want %q", c.listen, c.tls, got, err, c.want)
 		}

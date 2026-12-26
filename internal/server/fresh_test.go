@@ -121,6 +121,14 @@ func (x *site) do(body string) {
 	}
 }
 
+func (x *site) pending(body string) {
+	x.Helper()
+	j := x.apply(x.plan(body))
+	if j.Status != plan.Failed || j.Error == nil || !strings.Contains(j.Error.EN, "boot service") || !x.s.store.Pending(card) {
+		x.Fatalf("expected a local decision pending host sync: %+v", j)
+	}
+}
+
 // apply accepts a plan with all its warnings, and waits for it.
 func (x *site) apply(p plan.Plan) (j plan.Job) {
 	x.Helper()
@@ -320,7 +328,7 @@ func TestDecisionsThatDidNotReachTheHost(t *testing.T) {
 	dir := t.TempDir()
 	x.installed(dir)
 	x.on.full.Store(true)
-	x.do(unsplit)
+	x.pending(unsplit)
 	x.wantSplit("with the disk full")
 	x.start(dir, false)
 	if k := x.s.store.Get().Cards[card]; k.SRIOV != nil || k.Mode != model.ModeSRIOV {
@@ -426,7 +434,7 @@ func TestBusyMiddleware(t *testing.T) {
 	}
 	// Decided without knowing what is there: it is not lost when it answers.
 	x.start(t.TempDir(), false)
-	x.do(tuned)
+	x.pending(tuned)
 	if k := x.onHost(card); k.Tuning != nil {
 		t.Errorf("%+v", k.Tuning)
 	}

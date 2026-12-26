@@ -11,6 +11,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,6 +38,8 @@ type auth struct {
 	stored   storedAuth
 	sessions map[string]session // by the digest of their cookie
 	fails    map[string]failure
+	window   time.Time
+	attempts int
 }
 
 type session struct {
@@ -62,6 +65,7 @@ type storedAuth struct {
 }
 
 type failure struct {
+	last  time.Time
 	count int
 	until time.Time
 }
@@ -194,6 +198,13 @@ func clientIP(r *http.Request) string {
 	if err != nil {
 		return r.RemoteAddr
 	}
+	if addr, err := netip.ParseAddr(h); err == nil {
+		addr = addr.Unmap()
+		if addr.Is6() {
+			return netip.PrefixFrom(addr, 64).Masked().String()
+		}
+		return addr.String()
+	}
 	return h
 }
 
@@ -206,9 +217,23 @@ func (a *auth) attempt(ip string, now time.Time) time.Duration {
 	if now.Before(f.until) {
 		return f.until.Sub(now)
 	}
-	if len(a.fails) > 1000 {
-		clear(a.fails)
+	if !now.Before(a.window) {
+		a.window = now.Add(time.Minute)
+		a.attempts = 0
+		for key, v := range a.fails {
+			if now.Sub(v.last) >= 10*time.Minute {
+				delete(a.fails, key)
+			}
+		}
 	}
+	if a.attempts >= 60 {
+		return a.window.Sub(now)
+	}
+	a.attempts++
+	if now.Sub(f.last) >= 10*time.Minute {
+		f = failure{}
+	}
+	f.last = now
 	f.count++
 	if f.count >= 5 {
 		f.until = now.Add(min(time.Duration(1<<min(f.count-5, 10))*5*time.Second, 5*time.Minute))

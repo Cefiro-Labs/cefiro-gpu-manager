@@ -49,6 +49,7 @@ services:
       # EN  Recommended on TrueNAS, since it is always reached over the network: turn on
       #     HTTPS so the password and session do not travel unencrypted. Creates its own
       #     certificate, or uses tls.crt and tls.key in /data.
+      # CEFIRO_GPU_MANAGER_HOSTS: "gpu.example.test"
       # CEFIRO_GPU_MANAGER_TLS: "1"
       # ES  Opcional, 10 caracteres o más. Un "$" se escribe "$$". Solo cuenta cuando
       #     cambia: si luego la cambias en la web, vale la de la web.
