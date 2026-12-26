@@ -1,13 +1,16 @@
 <script module lang="ts">
   const paths = {
-    overview: 'M3 6h18v12H3zM9 6v12M14 6v12',
+    overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    server: 'M4 3.5h16a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1ZM4 13.5h16a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1ZM6.5 7h.1m-.1 10h.1',
+    globe: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM3 12h18M12 3c-5.3 5.3-5.3 12.7 0 18 5.3-5.3 5.3-12.7 0-18Z',
+    arrow: 'M4 12h16m-6-6 6 6-6 6',
     monitor: 'M3 13h4l3-8 4 14 3-6h4',
     partitions: 'M4 4h16v16H4zM4 10h16M12 10v10',
     firmware: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4',
     boot: 'M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0',
     tuning: 'M4 7h9M17 7h3M4 17h3M11 17h9M13 4.5v5M9 14.5v5',
     downloads: 'M12 3v10M8 9.5l4 4 4-4M4 14v5h16v-5',
-    doctor: 'M4 12l5 5L20 6',
+    doctor: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM8 12l3 3 5-6',
     settings: 'M12 8v4l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
     ok: 'M5 12.5l4.5 4.5L19 7.5',
     info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5.5M12 7.5v.1',

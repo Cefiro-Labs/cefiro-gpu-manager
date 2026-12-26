@@ -49,7 +49,7 @@
   }
 </script>
 
-<Dialog title={tx(plan.title)} onclose={() => { if (!sending) app.plan = null }}>
+<Dialog title={tx(plan.title)} context={[app.state?.host.hostname, plan.gpu].filter(Boolean).join(' · ')} onclose={() => { if (!sending) app.plan = null }}>
   <div class="stack tight">
     <p>{tx(plan.summary)}</p>
     <div class="row">

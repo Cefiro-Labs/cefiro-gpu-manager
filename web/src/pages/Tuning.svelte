@@ -5,6 +5,7 @@
   import { num } from '../lib/format'
   import { t, tx } from '../lib/i18n.svelte'
   import type { Control, FanPoint, Goal, Range, TuningConfig, TuningState } from '../lib/types'
+  import Choice from '../ui/Choice.svelte'
   import FanCurve from '../ui/FanCurve.svelte'
   import Help from '../ui/Help.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -160,7 +161,7 @@
 
 {#snippet pill(c: Control)}
   {const all = $derived(needs(c).map((n) => n.status))}
-  {#if all.includes('missing')}<Pill tone="warn">{t('Falta algo', 'Something is missing')}</Pill>
+  {#if all.includes('missing')}<Pill tone="warn">{t('Faltan requisitos', 'Unmet requirements')}</Pill>
   {:else if all.includes('warn')}<Pill tone="warn">{t('Con un aviso', 'With a warning')}</Pill>
   {:else if all.includes('unknown')}<Pill>{t('Por comprobar', 'To be checked')}</Pill>{/if}
 {/snippet}
@@ -183,6 +184,7 @@
       <button class="btn quiet small" disabled={res.loading} onclick={() => res.reload()}><Icon name="refresh" /> {t('Comprobar otra vez', 'Check again')}</button>
     {/if}
   {/snippet}
+  {#if res.loading && !s}<p role="status" class="muted">{t('Leyendo los ajustes…', 'Reading settings…')}</p>{/if}
   {#if res.error}<Notice level="danger" title={res.error} />{/if}
   {#if s && !s.available}
     <Notice level="warn" title={t('Ahora no se puede ajustar', 'It cannot be adjusted right now')}><p>{tx(s.reason)}</p></Notice>
@@ -198,28 +200,15 @@
       </Notice>
     {/if}
 
-    <div class="choices goals" role="radiogroup" aria-label={t('Objetivo', 'Goal')}>
+    <div class="choices" role="radiogroup" aria-label={t('Objetivo', 'Goal')}>
       {#each goals as g (g.id)}
-        <div class={['panel goal', goal === g.id && 'on']}>
-          <div class="ghead">
-            <label>
-              <input type="radio" name="goal" value={g.id} checked={goal === g.id} onchange={() => choose(g.config)} aria-describedby="goal-{g.id}" />
-              <span class="row"><strong>{tx(g.title)}</strong>{#if inForce === g.id}<Pill tone="accent">{t('Ahora', 'Now')}</Pill>{/if}</span>
-            </label>
-            {#if brief(g)}<Help about={tx(g.title)} text={tx(g.text)} />{/if}
-          </div>
-          <span class="small muted gbody" id="goal-{g.id}">{brief(g) || tx(g.text)}</span>
-        </div>
+        <Choice group="goal" value={g.id} title={tx(g.title)} lead={brief(g) || tx(g.text)} help={brief(g) ? tx(g.text) : ''} on={goal === g.id} onpick={() => choose(g.config)}>
+          {#snippet pills()}{#if inForce === g.id}<Pill tone="accent">{t('Ahora', 'Now')}</Pill>{/if}{/snippet}
+        </Choice>
       {/each}
-      <div class={['panel goal', goal === 'own' && 'on']}>
-        <div class="ghead">
-          <label>
-            <input type="radio" name="goal" value="own" checked={goal === 'own'} onchange={() => (own = true)} aria-describedby="goal-own" />
-            <span class="row"><strong>{t('A medida', 'Custom')}</strong>{#if inForce === 'own'}<Pill tone="accent">{t('Ahora', 'Now')}</Pill>{/if}</span>
-          </label>
-        </div>
-        <span class="small muted gbody" id="goal-own">{t('Ajustes propios', 'Custom settings')}</span>
-      </div>
+      <Choice group="goal" value="own" title={t('A medida', 'Custom')} lead={t('Ajustes propios', 'Custom settings')} on={goal === 'own'} onpick={() => (own = true)}>
+        {#snippet pills()}{#if inForce === 'own'}<Pill tone="accent">{t('Ahora', 'Now')}</Pill>{/if}{/snippet}
+      </Choice>
     </div>
 
     <section class="panel stack">
@@ -349,56 +338,6 @@
 </Page>
 
 <style>
-  .goals {
-    gap: 12px;
-  }
-  .goal {
-    position: relative;
-    display: grid;
-    gap: 4px;
-    align-content: start;
-    padding: 14px 16px;
-    transition: border-color 150ms var(--ease);
-  }
-  .goal:hover {
-    border-color: var(--line-strong);
-  }
-  .goal.on,
-  .goal.on:hover {
-    border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
-  .goal.on strong {
-    color: var(--accent);
-  }
-  .ghead {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 8px;
-  }
-  .goal label {
-    display: grid;
-    grid-template-columns: 16px minmax(0, 1fr);
-    gap: 10px;
-    align-items: start;
-    cursor: pointer;
-  }
-  /* The whole card chooses, except for its help. */
-  .goal label::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-  }
-  .goal input,
-  .goal :global(.help) {
-    position: relative;
-    z-index: 1;
-  }
-  .gbody {
-    margin-left: 26px;
-  }
   .control {
     display: grid;
     grid-template-columns: 232px minmax(0, 1fr);

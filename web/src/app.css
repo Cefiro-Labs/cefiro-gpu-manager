@@ -8,31 +8,31 @@
    green, amber and red say how something is */
 :root {
   color-scheme: light;
-  --accent: #7233d2;
-  --accent-strong: #6011ba;
-  --accent-soft: #f0ecfe;
+  --accent: #6534c7;
+  --accent-strong: #5021af;
+  --accent-soft: #efeafd;
   --on-accent: #ffffff;
   /* The mark has its own, livelier than the accent and the same in both themes. */
   --mark: #8e58f2;
   --mark-part: #ddd2ff;
 
-  --page: #ffffff;
+  --page: #f8f9fc;
   --side: #ffffff;
   /* Behind the content: the page, and a tint of the accent only at the far right. */
-  --canvas-middle: #fdfcff;
-  --canvas-end: #f6f3ff;
+  --canvas-middle: #f7f7fc;
+  --canvas-end: #f3f1fb;
   --canvas: linear-gradient(to right, var(--page) 72%, var(--canvas-middle) 84%, var(--canvas-end));
   --surface: #ffffff;
-  --sunken: #f9f8fb;
+  --sunken: #f8f9fc;
   --hover: #f3f3f8;
-  --line: #e1e1e7;
-  --line-strong: #c3c2cd;
+  --line: #dee1ea;
+  --line-strong: #c9cdd9;
   /* Where a field is: its border is all that says it. */
   --control: #8b8997;
-  --ink: #1f1e29;
-  --ink-2: #52515d;
-  --ink-3: #6b6a76;
-  --shadow: 0 1px 2px rgb(38 34 58 / 0.05), 0 6px 12px -11px rgb(38 34 58 / 0.24);
+  --ink: #191b2b;
+  --ink-2: #505569;
+  --ink-3: #666b7d;
+  --shadow: 0 1px 3px rgb(33 30 55 / 0.045);
   --shadow-over: 0 12px 32px -8px rgb(31 30 41 / 0.24);
 
   /* The tones of a chart, two for each kind of thing: work (the accent), heat and power,
@@ -73,7 +73,7 @@
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6l6 6-6 6'/%3E%3C/svg%3E");
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6.4l2.7 2.6L10 3.4'/%3E%3C/svg%3E");
-  --top: 60px;
+  --top: 64px;
   --pad: 20px;
 }
 :root[data-theme='dark'] {
@@ -83,14 +83,14 @@
   --accent-soft: #3a2e57;
   --on-accent: #15151a;
 
-  --page: #15151a;
-  --side: #1a191f;
+  --page: #14151b;
+  --side: #191a22;
   --canvas-middle: #1a1823;
   --canvas-end: #221d33;
-  --surface: #1f1e24;
-  --sunken: #27262e;
-  --hover: #2c2b34;
-  --line: #3a3943;
+  --surface: #1e202a;
+  --sunken: #242632;
+  --hover: #2b2e3b;
+  --line: #363945;
   --line-strong: #5c5a67;
   --control: #7a7987;
   --ink: #f5f5f8;
@@ -158,7 +158,7 @@ figure {
 h1 {
   font-size: 26px;
   line-height: 32px;
-  font-weight: 620;
+  font-weight: 640;
   letter-spacing: -0.6px;
   text-wrap: balance;
 }
@@ -276,13 +276,14 @@ select {
   font-weight: 540;
   cursor: pointer;
   text-decoration: none;
-  color: var(--accent);
+  color: var(--ink);
   transition:
     background-color 150ms var(--ease),
     border-color 150ms var(--ease);
 }
 .btn:hover:not(:disabled) {
-  background: var(--hover);
+  background: var(--accent-soft);
+  color: var(--accent);
   border-color: var(--accent);
 }
 .btn:disabled {
@@ -350,19 +351,20 @@ select {
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
-  padding: 2px;
+  padding: 3px;
   border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
+  border-radius: 9px;
+  background: var(--sunken);
 }
 .segmented button {
-  min-height: 26px; /* 32 with its frame, like a small button */
+  min-height: 28px;
   padding: 0 12px;
   border: 0;
   border-radius: 6px;
   background: none;
   color: var(--ink-2);
   font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   transition: background-color 150ms var(--ease);
 }
@@ -374,9 +376,10 @@ select {
   outline-offset: -2px;
 }
 .segmented button[aria-pressed='true'] {
-  background: var(--accent-soft);
+  background: var(--surface);
+  box-shadow: 0 1px 3px rgb(35 29 60 / 0.13), 0 0 0 1px var(--line);
   color: var(--accent);
-  font-weight: 560;
+  font-weight: 600;
 }
 
 .field {
@@ -384,7 +387,7 @@ select {
   min-height: 36px;
   padding: 4px 12px;
   border: 1px solid var(--control);
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--surface);
   transition: border-color 150ms var(--ease);
 }
@@ -655,7 +658,7 @@ table {
 }
 th {
   text-align: left;
-  font-weight: 480;
+  font-weight: 550;
   font-size: 13px;
   line-height: 20px;
   color: var(--ink-2);
@@ -680,37 +683,43 @@ th {
 tbody tr:last-child > * {
   border-bottom: 0;
 }
-/* Cards to choose one of: what their number divides evenly into. */
+/* Keep complete rows without forcing a single tall column on laptop screens. */
 .choices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  gap: 16px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
 }
-.choices:has(> :nth-child(2)) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+.choices > .panel.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 38%, var(--surface));
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
-.choices:has(> :nth-child(3)) {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.choices > .panel.on strong {
+  color: var(--accent);
 }
-.choices:has(> :nth-child(4)) {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-.choices:has(> :nth-child(5)) {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-}
-@container page (min-width: 760.02px) and (max-width: 1360px) {
-  .choices:has(> :nth-child(4)):not(:has(> :nth-child(5))) {
+@container page (width > 760px) and (max-width: 1360px) {
+  .choices:has(> :nth-child(4):last-child) {
+    grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@container page (max-width: 1000px) {
-  .choices:is(:has(> :nth-child(5)), :has(> :nth-child(3)):not(:has(> :nth-child(4)))) {
-    gap: 8px;
-    grid-template-columns: minmax(0, 1fr);
+@container page (width > 760px) and (max-width: 1180px) {
+  .choices:has(> :nth-child(5):last-child) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .choices:has(> :nth-child(5):last-child) > * {
+    grid-column: span 2;
+  }
+  .choices:has(> :nth-child(5):last-child) > :nth-child(n+4) {
+    grid-column: span 3;
   }
 }
 @container page (max-width: 760px) {
-  .choices:has(> :nth-child(n)) {
+  .choices {
+    grid-auto-flow: row;
+    gap: 8px;
     grid-template-columns: minmax(0, 1fr);
   }
 }
@@ -732,7 +741,7 @@ tbody tr:last-child > * {
   font-weight: 400;
 }
 .does .what > svg {
-  color: var(--accent);
+  color: var(--ink-2);
 }
 @container page (max-width: 760px) {
   .does > .rows > li {
@@ -745,8 +754,8 @@ tbody tr:last-child > * {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--accent);
-  font: 500 12px/16px var(--mono);
+  color: var(--ink-3);
+  font: 500 11px/16px var(--mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }

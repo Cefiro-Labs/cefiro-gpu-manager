@@ -8,7 +8,8 @@
   let {
     segments,
     label,
-    height = 72,
+    height = 68,
+    legend = false,
     step = 1,
     gib,
     bounds,
@@ -17,6 +18,8 @@
     segments: Segment[]
     label: string
     height?: number
+    /** On the overview there is no table to identify narrow partitions. */
+    legend?: boolean
     step?: number
     bounds?: (i: number) => { value: number; min: number; max: number }
     /** What the whole strip measures, to draw a ruler under it. With 0 its place stays empty. */
@@ -27,6 +30,9 @@
 
   let width = $state(1)
   const total = $derived(segments.reduce((a, s) => a + s.size, 0) || 1)
+  // Keep the drawing to scale. When labels no longer fit, put them all in
+  // the same order underneath so touch users need no hover to read them.
+  const compact = $derived(legend && width > 1 && segments.some((s) => (s.size / total) * width < Math.max(88, 24 + 7.5 * Math.max(s.title.length, s.detail.length))))
   let drag: { i: number; x: number; done: number } | null = null
   /** One mark per GiB, and a number every so many. */
   const every = $derived(!gib || gib <= 12 ? 2 : gib <= 26 ? 4 : 8)
@@ -54,14 +60,15 @@
 </script>
 
 <div>
-  <div class="strip" role="group" aria-label={label} bind:clientWidth={width} style:height="{height}px">
+  <div class={["strip", { compact }]} role="group" aria-label={label} bind:clientWidth={width} style:height="{compact ? 32 : height}px">
     {#each segments as s, i (s.key)}
       {const px = $derived((s.size / total) * width)}
       <div class={["seg", s.rest && "rest"]} style:flex-grow={s.size} style:--c={s.color} title={said(s)}>
         {#if s.load !== undefined}<span class="load" style:clip-path="inset({100 - Math.min(s.load, 100)}% 0 0)"></span>{/if}
-        {#if px > 76}
+        {#if !compact && px > 76}
           <span class="title" aria-hidden="true">{s.title}</span>
-          {#if height > 44}<span class="detail num" aria-hidden="true">{s.detail}</span>{/if}
+          {#if height > 44}<span class="detail num" aria-hidden="true">{s.detail}</span>
+          {:else if px > 144}<span class="share num" aria-hidden="true">{s.detail}</span>{/if}
           {#if s.load !== undefined && height > 80}<span class="now num" aria-hidden="true">{num(s.load)} %</span>{/if}
         {:else if px > 17 && !s.rest}
           <span class="title short num" aria-hidden="true">{s.key}</span>
@@ -98,9 +105,48 @@
       {#if gib}<b class="last">{num(gib, Number.isInteger(gib) ? 0 : 1)} GiB</b>{/if}
     </div>
   {/if}
+  {#if compact}
+    <ul class="legend small" aria-hidden="true">
+      {#each segments as s (s.key)}
+        <li style:--c={s.color}>
+          <span class="key num">{s.rest ? '' : s.key}</span>
+          <span>{s.title}</span>
+          <span class="muted num">{s.detail}</span>
+          <span class="num">{s.load === undefined ? '–' : `${num(s.load)} %`}</span>
+        </li>
+      {/each}
+    </ul>
+  {/if}
 </div>
 
 <style>
+  .legend {
+    display: grid;
+    gap: 6px 24px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    margin-top: 8px;
+  }
+  .legend li {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto 48px;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .legend .muted {
+    max-width: 13ch;
+    text-align: right;
+  }
+  .legend li > :last-child {
+    text-align: right;
+  }
+  .legend .key {
+    align-self: stretch;
+    text-align: center;
+    border-left: 3px solid var(--c);
+    border-radius: 3px;
+    background: color-mix(in srgb, var(--c) 14%, var(--surface));
+    forced-color-adjust: none;
+  }
   .strip {
     display: flex;
     gap: 2px;
@@ -112,9 +158,22 @@
     display: flex;
     flex-direction: column;
     padding: 8px 0;
-    background: color-mix(in srgb, var(--c) 20%, var(--surface));
+    background: color-mix(in srgb, var(--c) 14%, var(--surface));
     border-top: 4px solid var(--c);
     forced-color-adjust: none;
+  }
+  .compact .seg {
+    padding: 4px 0;
+  }
+  .seg:has(.share) {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+  .share {
+    position: relative;
+    padding-right: 12px;
+    font-size: 13px;
+    white-space: nowrap;
   }
   .seg:first-child {
     border-radius: 8px 0 0 8px;
@@ -134,7 +193,7 @@
     inset: 0;
     border-bottom-left-radius: inherit;
     border-bottom-right-radius: inherit;
-    background: color-mix(in srgb, var(--c) 22%, transparent);
+    background: color-mix(in srgb, var(--c) 20%, transparent);
     transition: clip-path 500ms var(--ease);
   }
   .title,

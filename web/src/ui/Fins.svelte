@@ -1,7 +1,7 @@
 <script lang="ts">
   /** The drawing at the head of a page: the wind of the family, seen through the fins of a heatsink.
-   * Without its rings where there are buttons on top. */
-  let { rings = true, beside = false }: { rings?: boolean; /** Next to a sentence: it starts where that one can end. */ beside?: boolean } = $props()
+   * Kept clear of the title and any actions. */
+  let { beside = false }: { /** Next to a sentence: it starts where that one can end. */ beside?: boolean } = $props()
   const gap = 10
   const fins = Array.from({ length: 77 }, (_, i) => {
     const x = i * gap + 0.5
@@ -13,8 +13,8 @@
 
 <svg class={{ beside }} viewBox="0 0 761 120" preserveAspectRatio="xMaxYMid slice" fill="none" aria-hidden="true">
   <path d={fins} />
-  {#if rings}<g class="rings"><circle cx="530" cy="55" r="46" /><circle cx="530" cy="55" r="96" /><circle cx="530" cy="55" r="146" /></g>
-  <circle class="halo" cx="530" cy="55" r="9" /><circle class="dot" cx="530" cy="55" r="5" />{/if}
+  <g class="rings"><circle cx="530" cy="55" r="46" /><circle cx="530" cy="55" r="96" /><circle cx="530" cy="55" r="146" /></g>
+  <circle class="halo" cx="530" cy="55" r="9" /><circle class="dot" cx="530" cy="55" r="5" />
 </svg>
 
 <style>
@@ -22,7 +22,7 @@
     position: absolute;
     z-index: -1;
     inset: 0 0 0 auto;
-    width: 62%;
+    width: min(52%, 490px);
     height: 100%;
     stroke: var(--accent);
     pointer-events: none;
@@ -31,13 +31,13 @@
       linear-gradient(transparent, #000 24%);
   }
   .beside {
-    width: min(62%, 100% - 56px - 76ch);
+    width: min(490px, 100% - 48px - 76ch);
   }
   path {
-    opacity: 0.26;
+    opacity: 0.21;
   }
   .rings {
-    opacity: 0.3;
+    opacity: 0.22;
     stroke-dasharray: 2.4 4.6;
   }
   .halo {

@@ -52,22 +52,15 @@
     position: relative;
     display: grid;
     gap: 8px;
+    padding: 16px;
     align-content: start;
     transition: border-color 150ms var(--ease);
   }
   .choice:hover {
     border-color: var(--line-strong);
   }
-  .on,
-  .on:hover {
-    border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
   .off {
     background: var(--sunken);
-  }
-  .on strong {
-    color: var(--accent);
   }
   .head {
     display: grid;

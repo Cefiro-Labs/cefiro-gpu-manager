@@ -4,7 +4,7 @@
   import { t } from '../lib/i18n.svelte'
   import Icon from './Icon.svelte'
 
-  let { title, wide = false, onclose, children, footer }: { title: string; wide?: boolean; onclose: () => void; children: Snippet; footer?: Snippet } = $props()
+  let { title, context = '', wide = false, onclose, children, footer }: { title: string; context?: string; wide?: boolean; onclose: () => void; children: Snippet; footer?: Snippet } = $props()
   let el: HTMLDialogElement
   onMount(() => {
     // The focus goes back to what opened it. By now that may be disabled, or be
@@ -34,7 +34,10 @@
   }}
 >
   <header>
-    <h2>{title}</h2>
+    <div>
+      <h2>{title}</h2>
+      {#if context}<p class="mono muted">{context}</p>{/if}
+    </div>
     <button class="btn quiet small" onclick={onclose} aria-label={t('Cerrar', 'Close')}><Icon name="close" /></button>
   </header>
   <div class="body">{@render children()}</div>
@@ -77,6 +80,10 @@
     gap: 12px;
     padding: 12px 12px 12px 24px;
     border-bottom: 1px solid var(--line);
+  }
+  header > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .body {
     padding: 24px;

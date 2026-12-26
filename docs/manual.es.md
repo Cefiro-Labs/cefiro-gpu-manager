@@ -42,6 +42,20 @@ docker run --rm -p 8650:8650 -e CEFIRO_GPU_MANAGER_DEMO=1 ghcr.io/cefiro-labs/ce
 Abre <http://localhost:8650>. Es un equipo simulado con una B50 golden repartida entre tres máquinas y una B60. Para verlo
 como en tu sistema, cambia el `1` por `proxmox`, `truenas`, `unraid`, `debian`, `fedora`, `suse` o `arch`.
 
+## Moverse por el panel
+
+- La cabecera indica el equipo y, en las páginas de una tarjeta, su modelo y dirección PCI. Si hay varias, elige una
+  en la cabecera. La etiqueta **Demo** identifica un equipo simulado. En pantallas pequeñas, abre el menú para ver el
+  equipo. En **Historial y ajustes** puedes cambiar el idioma y el tema. En pantallas grandes también puedes hacerlo
+  desde la cabecera. Al pulsar Tab por primera vez puedes saltar al contenido.
+- **Resumen** muestra primero los fallos y luego los avisos. Pulsa una fila para ir a la sección y la tarjeta afectadas.
+  **Diagnóstico** contiene la lista completa. Si hay espacio, junto a las cifras en vivo verás los últimos cinco minutos
+  con una escala propia para cada medida. Cuando los nombres no caben en la barra de memoria, aparecen en la leyenda.
+- En **Monitor → Medidas**, elige el periodo y usa el puntero o las flechas izquierda y derecha sobre una gráfica para
+  consultar los valores. Escape cierra el detalle. Pulsa un nombre de la leyenda para ver solo esa serie y vuelve a
+  pulsarlo para verlas todas. Abre **Registros** para consultar los mensajes del sistema.
+- Antes de aplicar un plan, comprueba el equipo y, si corresponde, la dirección PCI de la tarjeta en la cabecera del plan.
+
 ## Instalarlo
 
 Necesitas Linux 6.17 o posterior para repartir la tarjeta (7.1 o posterior es lo más cómodo). Red Hat y los sistemas
@@ -86,7 +100,7 @@ arranque. Lo dice en su página, y lo demás funciona.
 |---|---|
 | `CEFIRO_GPU_MANAGER_READONLY=1` | Mirar sin poder cambiar nada. Un valor que no se entienda cuenta como `1`; para quitarlo, `0` o vacía |
 | `CEFIRO_GPU_MANAGER_PASSWORD` | Fijar la contraseña (10 caracteres o más). Solo cuenta cuando cambia su valor: si después la cambias en la web, vale la de la web. Si la olvidas, pon otro valor aquí o borra `auth.json` de la carpeta de datos, y reinicia Cefiro |
-| `CEFIRO_GPU_MANAGER_DOWNLOADS` | Qué hace con las descargas hasta que lo elijas en la web: `auto` (por defecto), `notify` (solo avisa) u `off` (no pregunta a nadie) |
+| `CEFIRO_GPU_MANAGER_DOWNLOADS` | Hasta que lo cambies en la web, el modo de descarga puede ser `auto` (descarga automática, por defecto), `notify` (solo avisar) u `off` (desactivado) |
 | `CEFIRO_GPU_MANAGER_LISTEN` | Dirección y puerto, por defecto `:8650` |
 | `CEFIRO_GPU_MANAGER_HOSTS` | Nombres DNS adicionales del panel, separados por comas y sin puerto. Por ejemplo, `gpu.example.test,gpu.lan` |
 | `CEFIRO_GPU_MANAGER_TLS=1` | HTTPS; usa `tls.crt` y `tls.key` de los datos, o los crea si no hay ninguno |
@@ -108,8 +122,9 @@ arranque. Lo dice en su página, y lo demás funciona.
   haber cambiado la tarjeta en uso.
 - **Refrigeración al arrancar.** Si una curva guardada necesita protección térmica, Cefiro omite la curva cuando no
   puede confirmar que la protección está activa. El modo de recuperación también suspende el control automático de temperatura.
-- **Al editar las particiones**, cambiar el turno normal conserva los turnos sin límite. Redistribuye la memoria si
-  una partición nueva se queda sin ella. Un trabajo que termina en otra pestaña conserva tu borrador.
+- **Al editar las particiones**, cambiar el turno normal conserva los turnos sin límite. En ese caso una máquina
+  puede dejar a las demás sin GPU. Cefiro avisa y omite los porcentajes de tiempo y la espera máxima estimada.
+  Redistribuye la memoria si una partición nueva se queda sin ella. Un trabajo que termina en otra pestaña conserva tu borrador.
 
 - **Lo que sale a internet.** Con las descargas en marcha, Cefiro pregunta una vez al día a `cdn.fwupd.org` (LVFS) y descarga
   de `fwupd.org` y `downloadmirror.intel.com`. Esos servidores ven la IP de tu conexión y la versión de Cefiro. Si además

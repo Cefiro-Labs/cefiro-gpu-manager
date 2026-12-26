@@ -296,8 +296,8 @@
     {const todo = $derived(pending(preset))}
     <section class="panel stack does">
       <div class="helped">
-        <h2>{t('Lo que haría en tu tarjeta', 'What it would do to your card')}</h2>
-        <Help about={t('Lo que haría en tu tarjeta', 'What it would do to your card')}>
+        <h2>{t('Cambios previstos', 'Proposed changes')}</h2>
+        <Help about={t('Cambios previstos', 'Proposed changes')}>
           <ul>{#each components as c (c)}<li><strong>{componentName(c)}</strong>{`: ${what[c]}`}</li>{/each}</ul>
           <p>{t('Para cambiar solo alguna, elige «A medida».', 'To change only some of them, choose “Custom”.')}</p>
         </Help>
@@ -346,11 +346,11 @@
         {/each}
         {#if tx(preset.problem)}<li><span class="what">{t('A tener en cuenta', 'Worth knowing')}</span><p>{tx(preset.problem)}</p></li>{/if}
         {#if todo.length}
-          <li>
-            <span class="what">{t('Qué te pide', 'What it asks of you')}</span>
+          <li class="requirements">
+            <span class="what"><Icon name="warn" />{t('Requisitos de la actualización', 'Update requirements')}</span>
             <ul class="asks">
               {#if users.length}<li>{t(`Apagar: ${users.join(', ')}`, `Shut down: ${users.join(', ')}`)}</li>{/if}
-              <li>{t('No apagar ni reiniciar mientras escribe', 'Do not turn off or restart while writing')}</li>
+              <li><strong>{t('No apagues ni reinicies el equipo durante la escritura', 'Do not turn off or restart the machine while writing')}</strong></li>
               <li>{todo.some((x) => x.component === 'fwcode') ? t('Después: apagar y desenchufar 30 s', 'Afterwards: power off and unplug for 30 s') : t('Después: reiniciar el equipo', 'Afterwards: restart the machine')}</li>
               {#if twoSteps(preset)}<li>{t('Al arrancar, volver aquí para el paso 2 (golden)', 'After restart, return here for step 2 (golden)')}</li>{/if}
             </ul>
@@ -563,6 +563,13 @@
   }
   .held :global(svg) {
     color: var(--ink-3);
+  }
+  .requirements {
+    background: var(--warning-soft);
+  }
+  .requirements .what,
+  .requirements .what > :global(svg) {
+    color: var(--warning-ink);
   }
   .asks {
     display: grid;
