@@ -293,20 +293,22 @@ var (
 	virtGuest = regexp.MustCompile(`\(vm='.*?'\)`)
 	quotedDir = regexp.MustCompile(`(["'])/(home|Users|root|mnt|media|srv)/[^"'\n]*(["'])`)
 	// A directory may have a space in its name: "/home/ana/My Files/x".
-	homePath  = regexp.MustCompile(`/(home|Users|root|mnt|media|srv)/(?:\\.|[^\s"'<>|,;:)])+(?:(?: [^\s"'<>|,;:)/=]+){1,2}/(?:\\.|[^\s"'<>|,;:)])*)*`)
-	tildePath = regexp.MustCompile(`(^|[\s"'=:])~[A-Za-z_][A-Za-z0-9._-]*`)
-	mailLike  = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*(?:![\p{L}\p{N}._-]+)?`)
-	localName = regexp.MustCompile(`(?i)(^|[^/\w.-]|//)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|lan|home|internal|localdomain|intranet|home\.arpa|ts\.net|duckdns\.org)\b`)
-	uuidForm  = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b`)
-	macForm   = regexp.MustCompile(`(?i)\b(?:[0-9a-f]{2}[:-]){5,}[0-9a-f]{2}\b|\b[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}\b`)
-	macInName = regexp.MustCompile(`(?i)\b((?:en|wl|ww)x|(?:mac|hwaddr|ether)[ =:]+)[0-9a-f]{12}\b`)
-	colons    = regexp.MustCompile(`[0-9A-Fa-f]*:[0-9A-Fa-f:.]*[0-9A-Fa-f:](?:%[A-Za-z0-9._-]+)?`)
-	dotted    = regexp.MustCompile(`[0-9]+(?:\.[0-9]+)+`)
-	dashedIP  = regexp.MustCompile(`\b(?:10-[0-9]{1,3}|192-168|172-(?:1[6-9]|2[0-9]|3[01]))(?:-[0-9]{1,3}){2}\b`)
-	guestForm = regexp.MustCompile(`\bVM (\d+) \([^()\n]*\)`) // as Proxmox's own people write it
+	homePath      = regexp.MustCompile(`/(home|Users|root|mnt|media|srv)/(?:\\.|[^\s"'<>|,;:)])+(?:(?: [^\s"'<>|,;:)/=]+){1,2}/(?:\\.|[^\s"'<>|,;:)])*)*`)
+	tildePath     = regexp.MustCompile(`(^|[\s"'=:])~[A-Za-z_][A-Za-z0-9._-]*`)
+	mailLike      = regexp.MustCompile(`[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*(?:![\p{L}\p{N}._-]+)?`)
+	localName     = regexp.MustCompile(`(?i)(^|[^/\w.-]|//)[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|lan|home|internal|localdomain|intranet|home\.arpa|ts\.net|duckdns\.org)\b`)
+	uuidForm      = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b`)
+	macForm       = regexp.MustCompile(`(?i)\b(?:[0-9a-f]{2}[:-]){5,}[0-9a-f]{2}\b|\b[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}\b`)
+	macInName     = regexp.MustCompile(`(?i)\b((?:en|wl|ww)x|(?:mac|hwaddr|ether)[ =:]+)[0-9a-f]{12}\b`)
+	colons        = regexp.MustCompile(`[0-9A-Fa-f]*:[0-9A-Fa-f:.]*[0-9A-Fa-f:](?:%[A-Za-z0-9._-]+)?`)
+	versionPrefix = regexp.MustCompile(`(?i)\b(?:version|versión|oprom|fwdata|fwcode|firmware)[: ]+$`)
+	dotted        = regexp.MustCompile(`[0-9]+(?:\.[0-9]+)+`)
+	dashedIP      = regexp.MustCompile(`\b(?:10-[0-9]{1,3}|192-168|172-(?:1[6-9]|2[0-9]|3[01]))(?:-[0-9]{1,3}){2}\b`)
+	guestForm     = regexp.MustCompile(`\bVM (\d+) \([^()\n]*\)`) // as Proxmox's own people write it
 	// programs are what the person runs, as the kernel names it when something goes wrong.
-	programs = regexp.MustCompile(`(Timedout job: .*? in |Killed process \d+ \(|INFO: task |\bComm: |\btask "?|\bstuck for \d+s! \[|\bprocess )([^\s"():\[\],]+)`)
-	plain    = regexp.MustCompile(`^(?:kvm|qemu.*|CPU.*|Xorg|Xwayland|kworker.*|systemd.*|swapper.*|no|xe.*|cefiro.*|name|is|has)$`)
+	programWithSpaces = regexp.MustCompile(`(Killed process \d+ \(|INFO: task |\bComm: |Timedout job: [^\n]*? in |\b(?:el proceso|proceso|process) )([^\n():\[\]]{1,64}?)(\)|:\d+| Tainted| \[\d+\]| \(PID \d+\)|\. No se)`)
+	programs          = regexp.MustCompile(`(Timedout job: .*? in |Killed process \d+ \(|INFO: task |\bComm: |\btask "?|\bstuck for \d+s! \[|\bprocess )([^\s"():\[\],]+)`)
+	plain             = regexp.MustCompile(`^(?:kvm|qemu.*|CPU.*|Xorg|Xwayland|kworker.*|systemd.*|swapper.*|no|xe.*|cefiro.*|name|is|has)$`)
 	// startLine is how the kernel was started: only what matters to the card stays.
 	startLine    = regexp.MustCompile(`(?m)((?:Kernel c|C)ommand line: |^(?:cmdline: |kernel_extra_options: |(?:/etc/kernel/cmdline|/etc/cmdline\.d/[^\s:]+): |/boot/grub/grub\.cfg:\s*linux\s+\S+\s+)|(?:^|^[^\n:]+:\s*)(?:options |append ))(.*)`)
 	modprobeLine = regexp.MustCompile(`^(?:vfio[\w-]*|xe|i915|kvm[\w-]*|snd_hda_intel|drm)\s`)
@@ -337,6 +339,13 @@ func filterCmdline(s string) string {
 // middle of an address would leave the rest of it in sight. The guests that contain
 // one of those shapes go before.
 func (r *redactor) text(s string) string {
+	s = programWithSpaces.ReplaceAllStringFunc(s, func(m string) string {
+		f := programWithSpaces.FindStringSubmatch(m)
+		if plain.MatchString(f[2]) {
+			return m
+		}
+		return f[1] + "[program]" + f[3]
+	})
 	s = programs.ReplaceAllStringFunc(s, func(m string) string {
 		f := programs.FindStringSubmatch(m)
 		if plain.MatchString(f[2]) {
@@ -410,16 +419,40 @@ func (r *redactor) shapes(s string) string {
 	s = macForm.ReplaceAllString(s, "[mac]")
 	s = macInName.ReplaceAllString(s, "$1[mac]")
 	// The dotted ones first: "ip=10.0.0.2::10.0.0.1:..." also reads as an IPv6.
+	// Do not redact dotted versions explicitly identified as such.
+	var pos int
+	original := s
 	s = dotted.ReplaceAllStringFunc(s, func(m string) string {
+		start := pos + strings.Index(original[pos:], m)
+		pos = start + len(m)
+		if versionPrefix.MatchString(original[max(0, start-48):start]) {
+			return m
+		}
 		f := strings.Split(m, ".")
 		if r.keep[m] || len(f) != 4 && len(f) != 5 || slices.ContainsFunc(f[:4], func(p string) bool { return len(p) > 3 }) {
 			return m
 		}
 		return "[ip]"
 	})
-	s = colons.ReplaceAllStringFunc(s, hideIPv6)
+	var b strings.Builder
+	pos = 0
+	for _, pair := range colons.FindAllStringIndex(s, -1) {
+		i, j := pair[0], pair[1]
+		m := s[i:j]
+		// A run embedded in a qualified identifier is not an IPv6 literal.
+		if strings.Count(m, ":") == 2 && (i > 0 && isLetter(s[i-1]) || j < len(s) && isLetter(s[j])) {
+			continue
+		}
+		b.WriteString(s[pos:i])
+		b.WriteString(hideIPv6(m))
+		pos = j
+	}
+	b.WriteString(s[pos:])
+	s = b.String()
 	return dashedIP.ReplaceAllString(s, "[ip]")
 }
+
+func isLetter(c byte) bool { return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' }
 
 // hideIPv6 looks for an address in a run of groups separated by colons, which may
 // have something else stuck to it: "host:fe80::1:". A PCI address or a time has
@@ -528,6 +561,7 @@ func (r *redactor) walk(v any) any {
 		kind, _ := v["kind"].(string)
 		guest := kind == "vm" || kind == "container"
 		_, hasPID := v["pid"]
+		_, firmware := v["protected"]
 		process := kind == "process" || !guest && hasPID
 		if id, _ := v["id"].(string); guest && named(id) {
 			name, _ := v["name"].(string)
@@ -540,7 +574,7 @@ func (r *redactor) walk(v any) any {
 				v[k] = "[host]"
 			case is && s != "" && k == "cmdline":
 				v[k] = r.text(filterCmdline(s))
-			case is && s != "" && (k == "label" || k == "name" && guest):
+			case is && s != "" && (k == "label" && !firmware || k == "name" && guest):
 				if v[k] = r.guests[strings.ToLower(strings.TrimSpace(s))]; v[k] == "" {
 					v[k] = "[guest]"
 				}

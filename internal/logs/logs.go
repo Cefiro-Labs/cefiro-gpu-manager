@@ -144,6 +144,10 @@ func (r *Reader) Read(ctx context.Context, g *model.GPU, boot int, rev string) *
 
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.to == 0 && to != 0 {
+		f.guestsRead = time.Time{}
+		f.read = time.Time{}
+	}
 	if f.read.IsZero() || !f.over() && time.Since(f.read) > fresh {
 		f.from, f.to = from, to
 		f.refresh(ctx)

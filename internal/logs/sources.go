@@ -207,13 +207,24 @@ func (f *feed) readRing(ctx context.Context) (changed bool) {
 		if err != nil || r.Code != 0 || f.ring == "" && len(recent) == 0 {
 			continue
 		}
+		// The ring overlaps the journal on the first fallback. Match the
+		// timestamp and text so different events in the same ms survive.
+		overlap := map[int64]map[string]bool{}
+		if f.kernelFrom == "journalctl" {
+			for _, l := range f.kernel.lines {
+				if overlap[l.t] == nil {
+					overlap[l.t] = map[string]bool{}
+				}
+				overlap[l.t][l.text] = true
+			}
+		}
 		f.kernelFrom, f.kernel.end = "dmesg", complete
 		f.kernel.forgot = f.kernel.forgot || !met // nobody saw what came after that one
 		for _, x := range recent {
 			f.ring = x
 			l, ok := fromRing(x, start)
 			f.whole = f.whole || strings.HasPrefix(l.text, "Linux version")
-			if ok && concerning.MatchString(l.text) {
+			if ok && !overlap[l.t][l.text] && concerning.MatchString(l.text) {
 				f.kernel.add(l)
 				changed = true
 			}
