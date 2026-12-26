@@ -15,6 +15,7 @@
   <img src="https://img.shields.io/badge/Svelte-FF3E00?style=flat&logo=svelte&logoColor=white" alt="Svelte">
   <img src="https://img.shields.io/badge/Linux-6.17%2B-374151?style=flat&logo=linux&logoColor=white" alt="Linux 6.17+">
   <a href="https://github.com/Cefiro-Labs/cefiro-gpu-manager/pkgs/container/cefiro-gpu-manager"><img src="https://img.shields.io/badge/GHCR-cefiro--gpu--manager-1D4ED8?style=flat&logo=docker&logoColor=white" alt="GHCR image"></a>
+  <a href="https://www.bestpractices.dev/projects/18719"><img src="https://www.bestpractices.dev/projects/18719/badge" alt="OpenSSF Best Practices"></a>
 </p>
 
 <p align="center">
