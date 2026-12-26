@@ -27,6 +27,8 @@ class App {
   epoch = $state(0)
   /** Grows when Cefiro has looked for something to download, or starts or ends doing it. */
   looked = $state(0)
+  #own = new Map<string, () => boolean>()
+  #unchanged = () => true
   #applied = $state<Record<string, number>>({})
 
   gpu = $derived<GPU | null>(this.state?.gpus.find((g) => g.bdf === this.chosen) ?? this.state?.gpus[0] ?? null)
@@ -210,8 +212,11 @@ class App {
    * over from the old one. */
   async #settle(ended: Job[], back = false) {
     await this.reload().catch((e) => this.fail(e))
-    for (const j of ended)
-      if (j.status === 'done') this.#applied[`${j.kind} ${j.gpu ?? ''}`] = this.applied(j.kind, j.gpu) + 1
+    for (const j of ended) {
+      const current = this.#own.get(j.id)
+      this.#own.delete(j.id)
+      if (j.status === 'done' && current?.()) this.#applied[`${j.kind} ${j.gpu ?? ''}`] = this.applied(j.kind, j.gpu) + 1
+    }
     if (back) this.looked++
     if (back || ended.length) this.epoch++
   }
@@ -220,8 +225,10 @@ class App {
   from: Element | null = null
 
   /** Asks the server what a change would do, and shows it for review. */
-  async propose(r: PlanRequest) {
+  async propose(r: PlanRequest, draft?: () => unknown) {
     if (this.planning) return
+    const before = JSON.stringify(draft?.())
+    this.#unchanged = () => JSON.stringify(draft?.()) === before
     this.from = document.activeElement
     this.planning = true
     this.error = ''
@@ -243,8 +250,14 @@ class App {
   async apply(acks: string[], phrase: string) {
     const p = this.plan
     if (!p) return
+    const current = this.#unchanged
     const j = await post<Job>(`plans/${p.id}/apply`, { acks, phrase })
-    if (!this.jobs[j.id]) this.jobs = { ...this.jobs, [j.id]: j }
+    this.#own.set(j.id, current)
+    const known = this.jobs[j.id]
+    if (!known || j.finished) this.jobs = { ...this.jobs, [j.id]: j }
+    // A very short job can finish over SSE before the POST response arrives.
+    const end = known?.finished ? known : j
+    if (end.finished) void this.#settle([end])
     if (this.plan?.id === p.id) this.plan = null
     this.openJob = j.id
   }

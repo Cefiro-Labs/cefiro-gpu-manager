@@ -110,10 +110,11 @@
   const right = $derived(lanes ? 64 : 8)
   const H = $derived(lanes ? top + (large ? 76 : 60) * lines.length + bottom : large ? 420 : big ? 268 : 168)
   const peak = $derived(Math.max(0, ...[...shown, ...(limit ? [limit] : [])].flatMap((l) => drawn(l).map((v) => v ?? 0))))
-  const ticks = $derived(max ? (big || large ? [0, max / 4, max / 2, (3 * max) / 4, max] : [0, max / 2, max]) : levels(peak, big || large ? 5 : 3))
-  const ceiling = $derived(max ?? ticks.at(-1) ?? 1)
+  const ticks = $derived(max && max > 0 ? (big || large ? [0, max / 4, max / 2, (3 * max) / 4, max] : [0, max / 2, max]) : levels(peak, big || large ? 5 : 3))
+  const ceiling = $derived(max && max > 0 ? max : (ticks.at(-1) || 1))
   /** Decimals only where they say something. */
-  const tick = (v: number) => (v === 0 && !lanes ? '0' : `${num(v, (ticks[1] ?? 1) % 1 ? 1 : 0)} ${unit}`)
+  const decimals = $derived(Math.min(6, Math.max(0, -Math.floor(Math.log10(ticks[1] || 1))) + 1))
+  const tick = (v: number) => (v === 0 && !lanes ? '0' : `${num(v, (ticks[1] ?? 1) % 1 ? decimals : 0)} ${unit}`)
   /** 6.7 is the width of a character there. */
   const left = $derived(lanes ? 112 : Math.max(...ticks.map((v) => tick(v).length)) * 6.7 + 10)
   const x = (i: number) => left + (i / (count - 1)) * (width - left - right)

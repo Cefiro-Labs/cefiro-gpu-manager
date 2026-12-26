@@ -88,12 +88,28 @@ arranque. Lo dice en su página, y lo demás funciona.
 | `CEFIRO_GPU_MANAGER_PASSWORD` | Fijar la contraseña (10 caracteres o más). Solo cuenta cuando cambia su valor: si después la cambias en la web, vale la de la web. Si la olvidas, pon otro valor aquí o borra `auth.json` de la carpeta de datos, y reinicia Cefiro |
 | `CEFIRO_GPU_MANAGER_DOWNLOADS` | Qué hace con las descargas hasta que lo elijas en la web: `auto` (por defecto), `notify` (solo avisa) u `off` (no pregunta a nadie) |
 | `CEFIRO_GPU_MANAGER_LISTEN` | Dirección y puerto, por defecto `:8650` |
+| `CEFIRO_GPU_MANAGER_HOSTS` | Nombres DNS adicionales del panel, separados por comas y sin puerto. Por ejemplo, `gpu.example.test,gpu.lan` |
 | `CEFIRO_GPU_MANAGER_TLS=1` | HTTPS; usa `tls.crt` y `tls.key` de los datos, o los crea si no hay ninguno |
 | `CEFIRO_GPU_MANAGER_DATA` | Carpeta de datos: configuración, firmware, copias e historial. No puede ser `/etc/cefiro-gpu-manager`, que es del servicio de arranque |
 | `CEFIRO_GPU_MANAGER_HOST_DATA` | TrueNAS: dataset para el servicio de arranque, solo de root y sin compartir |
 | `CEFIRO_GPU_MANAGER_DEMO=1` | Máquina simulada; en lugar de `1` puede llevar el nombre de un sistema, como `proxmox` |
 
 ## Lo que conviene saber
+
+- **Acceso al panel por nombre.** Se admiten las direcciones IP, `localhost`, el nombre del equipo donde se ejecuta
+  el proceso y el nombre de escucha. En Docker, el nombre del equipo puede ser el identificador del contenedor. Pon en
+  `CEFIRO_GPU_MANAGER_HOSTS` los demás nombres, incluido el que uses con un proxy inverso. Configura el proxy para
+  conservar la cabecera `Host` original con su puerto. Un nombre desconocido devuelve HTTP 421. Si cambias el
+  puerto, usa el mismo valor de `--listen` en `serve` y `health`.
+- **Antes de aplicar un plan**, comprueba que Cefiro ve los procesos del host. Si no puede comprobar quién usa una
+  partición, no la quitará. Si la tarjeta o la decisión guardada cambian después de la revisión, crea otro plan.
+- **Si el trabajo avisa de que el servicio de arranque aún no tiene los cambios**, la decisión está guardada en Cefiro.
+  Se reintentará la copia. Comprueba los ajustes de arranque antes de reiniciar. Un trabajo que acaba con error puede
+  haber cambiado la tarjeta en uso.
+- **Refrigeración al arrancar.** Si una curva guardada necesita protección térmica, Cefiro omite la curva cuando no
+  puede confirmar que la protección está activa. El modo de recuperación también suspende el control automático de temperatura.
+- **Al editar las particiones**, cambiar el turno normal conserva los turnos sin límite. Redistribuye la memoria si
+  una partición nueva se queda sin ella. Un trabajo que termina en otra pestaña conserva tu borrador.
 
 - **Lo que sale a internet.** Con las descargas en marcha, Cefiro pregunta una vez al día a `cdn.fwupd.org` (LVFS) y descarga
   de `fwupd.org` y `downloadmirror.intel.com`. Esos servidores ven la IP de tu conexión y la versión de Cefiro. Si además

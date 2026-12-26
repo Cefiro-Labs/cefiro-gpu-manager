@@ -58,7 +58,7 @@
 
 {#snippet rows(g: Group)}
   <ul class="rows">
-    {#each g.list as c (c.id + c.gpu)}
+    {#each g.list as c}
       {#snippet cards()}{#if c.cards.length}<span class="cards small num">{c.cards.join(', ')}</span>{/if}{/snippet}
       {#snippet line()}<Mark level={g.icon} /><span>{tx(c.title)}</span>{@render cards()}{/snippet}
       <li>

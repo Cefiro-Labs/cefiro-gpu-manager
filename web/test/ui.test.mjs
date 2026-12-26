@@ -2344,3 +2344,40 @@ for (const [name, hash] of [['overview', 'overview'], ['monitor', 'monitor'], ['
     }
   }, phone)
 }
+
+ui('partitions: another tab finishing a split keeps the local draft', 'partitions', async (p, f) => {
+  await p.getByLabel('Añadir una').click()
+  const label = p.getByLabel('Nombre de la partición 1')
+  await label.fill('borrador')
+  f.state.gpus[0].vfs[0].label = 'guardado por otra pestaña'
+  const reads = f.asked('GET', 'state').length
+  f.send('job', done({ id: 'external', kind: 'sriov.apply', gpu: b50 }))
+  await until(() => f.asked('GET', 'state').length > reads, true)
+  await sleep(350)
+  assert.equal(await count(p), '4')
+  assert.equal(await label.inputValue(), 'borrador')
+})
+
+ui('partitions: changing the normal turn preserves unlimited turns', 'partitions', async (p, f) => {
+  await p.getByText('Ajuste fino de los turnos').click()
+  await p.locator('select[aria-describedby=why-pace]').selectOption('4')
+  f.answers['POST plans'] = () => plan({ kind: 'sriov.apply' })
+  await review(p).click()
+  await seen(p.getByText('Un plan'))
+  assert.deepEqual(f.asked('POST', 'plans')[0].body.sriov.vfs.map((v) => v.quantumMs), [0, 4, 4])
+}, { setup: (f) => { f.state.gpus[0].vfs[0].quantumMs = 0 } })
+
+ui('partitions: repeated blocking notices still explain every empty partition', 'partitions', async (p, f) => {
+  for (const i of [1, 2]) await p.getByLabel('Memoria de la partición ' + i, { exact: true }).fill('0')
+  await seen(p.getByText('Hay particiones sin memoria.', { exact: false }))
+  f.answers['POST plans'] = (_, q) => plan({
+    kind: q.kind,
+    notices: q.sriov.vfs.flatMap((v, i) => v.vramMib ? [] : [{
+      code: 'vram-zero', level: 'block', title: x('Sin memoria'), body: x('Falta memoria en la partición ' + (i + 1)),
+    }]),
+  })
+  await review(p).click()
+  await seen(p.getByText('Un plan'))
+  assert.equal(await p.getByText(/Falta memoria en la partición/).count(), 2)
+  assert.equal(await p.getByRole('button', { name: 'No se puede aplicar todavía' }).isDisabled(), true)
+})

@@ -60,7 +60,7 @@
 
   {#if notices.length}
     <div class="stack tight">
-      {#each notices as n (n.code)}
+      {#each notices as n}
         {const aside = $derived(isAside(n))}
         <Notice level={n.level} title={tx(n.title)} help={aside ? tx(n.body) : ''}>
           {#if tx(n.body) && !aside}<p class="lines">{tx(n.body)}</p>{/if}

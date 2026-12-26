@@ -281,7 +281,7 @@
         <table>
           <thead><tr><th>PID</th><th>{t('Programa', 'Program')}</th><th>VRAM</th><th>{t('Uso', 'Load')}</th></tr></thead>
           <tbody>
-            {#each s.clients as c (c.pid)}
+            {#each s.clients as c}
               <tr class="num"><td>{c.pid}</td><td>{c.name}</td><td>{gb(c.vram)}</td><td>{(c.engines ?? []).filter((e) => e.pct >= 0.5).map((e) => `${engineName(e.class)} ${num(e.pct)} %`).join(', ') || '–'}</td></tr>
             {/each}
           </tbody>
