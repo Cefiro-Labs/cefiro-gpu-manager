@@ -26,6 +26,10 @@ var (
 		VFs: 7, VFBarMiB: 8192, TempMin: 60, TempMax: 100, PowerMin: 100, PowerMax: 240, Devices: dev(0xe211, 0x1849, 0x6023)}
 	ASRockB60v7 = fwimage.Info{Component: model.FWData, Major: 203, Minor: 7, Format: 2, ArbSVN: 4, Date: "2026-05-20",
 		VFs: 7, VFBarMiB: 8192, TempMin: 60, TempMax: 100, PowerMin: 100, PowerMax: 240, Devices: dev(0xe211, 0x1849, 0x6023)}
+	ASRockB65v2 = fwimage.Info{Component: model.FWData, Major: 203, Minor: 2, Format: 2, ArbSVN: 2, Date: "2026-05-12",
+		VFs: 7, VFBarMiB: 8192, TempMin: 60, TempMax: 100, PowerMin: 100, PowerMax: 240, Devices: dev(0xe222, 0x1849, 0x6027)}
+	ASRockB65v3 = fwimage.Info{Component: model.FWData, Major: 203, Minor: 3, Format: 2, ArbSVN: 2, Date: "2026-05-12",
+		VFs: 7, VFBarMiB: 8192, TempMin: 60, TempMax: 100, PowerMin: 100, PowerMax: 240, Devices: dev(0xe222, 0x1849, 0x6027)}
 )
 
 // B50 is a card with the golden FWDATA and slightly old FW code and option ROMs.
@@ -46,6 +50,24 @@ func GunnirB50(bus int) CardOptions {
 	return CardOptions{Bus: bus, Device: "e212", SubVendor: "1ef7", SubDevice: "2522", FWCode: [2]int{21, 1177},
 		FWData:    fwimage.Info{Component: model.FWData, Major: 203, Minor: 1, Format: 2, ArbSVN: 1, VFs: 4, VFBarMiB: 4096, Devices: dev(0xe212, 0x1ef7, 0x2522)},
 		OpromCode: [2]int{23, 1065}, OpromData: [2]int{23, 1065}, ATS: true, Label: "GBHB3_261721"}
+}
+
+// B65 is an ASRock Arc Pro B65 Creator 32GB with its earlier G31 firmware.
+func B65(bus int) CardOptions {
+	return CardOptions{Bus: bus, Device: "e222", SubVendor: "1849", SubDevice: "6027",
+		FWCode: [2]int{31, 1058}, FWData: ASRockB65v2, OpromCode: [2]int{23, 1065}, OpromData: [2]int{23, 1065},
+		ATS: true, TDP: 200, MaxClock: 2400}
+}
+
+// B65Super is a simulated Arc Pro B65 Super (260 W reference TBP, 2750 MHz boost)
+// on a partner board whose FWDATA Intel does not publish.
+func B65Super(bus int) CardOptions {
+	return CardOptions{Bus: bus, Device: "e222", SubVendor: "1043", SubDevice: "8999",
+		FWCode: [2]int{31, 1058},
+		FWData: fwimage.Info{Component: model.FWData, Major: 203, Minor: 1, Format: 2, ArbSVN: 1,
+			VFs: 7, VFBarMiB: 8192, TempMin: 60, TempMax: 100, PowerMin: 130, PowerMax: 280, Devices: dev(0xe222, 0x1043, 0x8999)},
+		OpromCode: [2]int{23, 1065}, OpromData: [2]int{23, 1065},
+		ATS: true, TDP: 260, MaxClock: 2750}
 }
 
 // Platforms are the systems the demo can pass for.

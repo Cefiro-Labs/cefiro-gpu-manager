@@ -55,11 +55,15 @@ func (c *Card) build() {
 	c.device(up, "8086", "e2ff", "060400", 10*b-2)
 	c.device(up+fmt.Sprintf("/0000:%02x:01.0", b-1), "8086", "e2f0", "060400", 10*b-1)
 	c.device(up+fmt.Sprintf("/0000:%02x:02.0", b-1), "8086", "e2f1", "060400", 10*b+1)
+	width := "8\n"
+	if pci.Specs[c.Opt.Device].Chip == "G31" {
+		width = "16\n"
+	}
 	for _, d := range []string{root, up} {
 		h.Set(d+"/current_link_speed", "32.0 GT/s PCIe\n")
 		h.Set(d+"/max_link_speed", "32.0 GT/s PCIe\n")
-		h.Set(d+"/current_link_width", "8\n")
-		h.Set(d+"/max_link_width", "8\n")
+		h.Set(d+"/current_link_width", width)
+		h.Set(d+"/max_link_width", width)
 		h.Set(d+"/config", string(expressConfig(2)))
 	}
 	audio := up + fmt.Sprintf("/0000:%02x:02.0/0000:%02x:00.0", b-1, b+1)
@@ -125,6 +129,11 @@ const mib = int64(1) << 20
 // window is the address space reserved at boot for the VFs' VRAM windows.
 func (c *Card) window() int64 { return int64(c.Running.Data.VFs) * c.Running.Data.VFBarMiB * mib }
 
+func (c *Card) pfBar() int64 {
+	vram := pci.Specs[c.Opt.Device].VRAM
+	return int64(1) << (bits.Len64(uint64(vram - 1)))
+}
+
 // vfBar is the window each VF gets with n VFs.
 func (c *Card) vfBar(n int) int64 {
 	if n == 0 {
@@ -134,7 +143,7 @@ func (c *Card) vfBar(n int) int64 {
 	if each <= 0 {
 		return 0
 	}
-	return min(16<<30, int64(1)<<(bits.Len64(uint64(each))-1))
+	return min(c.pfBar(), int64(1)<<(bits.Len64(uint64(each))-1))
 }
 
 func resource(sizes map[int]int64, base int64) string {
@@ -151,9 +160,7 @@ func resource(sizes map[int]int64, base int64) string {
 }
 
 func (c *Card) setResource() {
-	vram := pci.Specs[c.Opt.Device].VRAM
-	bar := int64(1) << (bits.Len64(uint64(vram - 1)))
-	c.h.Set(c.real(c.BDF)+"/resource", resource(map[int]int64{0: 16 * mib, 2: bar, 7: 16 * mib, 9: c.window()}, int64(c.Opt.Bus)<<40))
+	c.h.Set(c.real(c.BDF)+"/resource", resource(map[int]int64{0: 16 * mib, 2: c.pfBar(), 7: 16 * mib, 9: c.window()}, int64(c.Opt.Bus)<<40))
 }
 
 // expressConfig is a configuration space with just a PCI Express capability.

@@ -85,7 +85,7 @@ COPY deploy/install.sh deploy/cefiro-gpu-manager.service /
 FROM alpine:${ALPINE}
 ARG VERSION
 LABEL org.opencontainers.image.title="Cefiro GPU Manager" \
-      org.opencontainers.image.description="Firmware, boot driver, SR-IOV and monitoring for Intel Arc Pro B50/B60/B70 on Linux" \
+      org.opencontainers.image.description="Firmware, boot driver, SR-IOV and monitoring for Intel Arc Pro B50/B60/B65/B65 Super/B70 on Linux" \
       org.opencontainers.image.source="https://github.com/Cefiro-Labs/cefiro-gpu-manager" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.opencontainers.image.version="$VERSION"

@@ -88,7 +88,14 @@ func (c *stateCache) read() []byte {
 	c.mu.Lock()
 	generation := c.generation
 	seen := c.seen
+	prev := c.last
 	c.mu.Unlock()
+	prevGPU := map[string]*model.GPU{}
+	if prev != nil {
+		for _, g := range prev.GPUs {
+			prevGPU[g.BDF] = g
+		}
+	}
 	s := c.s
 	st := &model.State{Version: s.opt.Version, Host: boot.Host(ctx, s.host), GPUs: pci.Discover(s.host)}
 	if st.GPUs == nil {
@@ -97,6 +104,7 @@ func (c *stateCache) read() []byte {
 	guests.Fill(s.host, st.GPUs)
 	for _, g := range st.GPUs {
 		card := s.store.Card(g)
+		pci.RememberVariant(g, prevGPU[g.BDF], card.BootPower)
 		sriov.Fill(s.host, g, card)
 		g.NextVFs = nextVFs(s.host, g, card)
 	}

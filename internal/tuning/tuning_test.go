@@ -190,7 +190,7 @@ func TestWhyThereIsNoTemperatureLimit(t *testing.T) {
 // A FWDATA newer than the catalogue may well have the ranges: nothing may be said
 // of them, nor refused.
 func TestUnknownLimits(t *testing.T) {
-	for name, c := range map[string]sim.CardOptions{"B50": sim.B50(3), "B60": sim.B60(3)} {
+	for name, c := range map[string]sim.CardOptions{"B50": sim.B50(3), "B60": sim.B60(3), "B65": sim.B65(3), "B65 Super": sim.B65Super(3)} {
 		r := rigWith(t, "7.2", c)
 		r.profile = &model.Profile{Version: "203.55", VFs: -1}
 		for _, patched := range []bool{false, true} {
