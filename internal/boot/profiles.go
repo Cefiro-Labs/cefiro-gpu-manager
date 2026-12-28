@@ -126,7 +126,11 @@ func (m *machine) canSetAside(p *model.BootProfile, g *model.GPU) {
 	switch twins := m.twins(g); {
 	case m.appliance() && len(twins) > 0:
 		p.Blocked = true
-		p.Why = i18n.F("En este sistema se hace por modelo, y también dejaría sin driver a la otra %s.", "On this system it goes by model, and it would also leave the other %s without a driver.", g.Model)
+		if models, mixed := m.twinModels(g); mixed {
+			p.Why = i18n.F("En este sistema se hace por identificador PCI (8086:%s), y también dejaría sin driver a la %s.", "On this system it goes by PCI identifier (8086:%s), and it would also leave the %s without a driver.", g.Device, strings.Join(models, ", "))
+		} else {
+			p.Why = i18n.F("En este sistema se hace por modelo, y también dejaría sin driver a la otra %s.", "On this system it goes by model, and it would also leave the other %s without a driver.", g.Model)
+		}
 	case g.BootVGA:
 		screen(p)
 	}

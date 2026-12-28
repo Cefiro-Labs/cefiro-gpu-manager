@@ -69,5 +69,12 @@ func TestB65AndB65SuperPresets(t *testing.T) {
 		if !strings.Contains(st.BoardNote.EN, "Intel does not publish") {
 			t.Errorf("boardNote: %+v", st.BoardNote)
 		}
+		p, err := b.m.PlanGuard(t.Context(), []*model.GPU{g}, true)
+		if err != nil {
+			t.Fatalf("PlanGuard: %v", err)
+		}
+		if len(p.Changes) == 0 || !strings.Contains(p.Changes[0].Note.EN, "8086:e222") || !strings.Contains(p.Changes[0].Note.ES, "8086:e222") {
+			t.Errorf("PlanGuard note did not mention shared 8086:e222: %+v", p.Changes)
+		}
 	})
 }

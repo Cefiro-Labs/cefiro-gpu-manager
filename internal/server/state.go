@@ -22,8 +22,9 @@ import (
 type stateCache struct {
 	s *Server
 
-	reading sync.Mutex // held during a reading, which may take long on a hung card
-	told    []byte     // the reading that the browsers were last told about
+	reading  sync.Mutex // held during a reading, which may take long on a hung card
+	told     []byte     // the reading that the browsers were last told about
+	variants pci.VariantCache
 
 	mu         sync.Mutex
 	generation uint64
@@ -88,23 +89,18 @@ func (c *stateCache) read() []byte {
 	c.mu.Lock()
 	generation := c.generation
 	seen := c.seen
-	prev := c.last
 	c.mu.Unlock()
-	prevGPU := map[string]*model.GPU{}
-	if prev != nil {
-		for _, g := range prev.GPUs {
-			prevGPU[g.BDF] = g
-		}
-	}
 	s := c.s
-	st := &model.State{Version: s.opt.Version, Host: boot.Host(ctx, s.host), GPUs: pci.Discover(s.host)}
+	gpus := c.variants.Discover(s.host, func(g *model.GPU) float64 {
+		return s.store.Card(g).BootPower
+	})
+	st := &model.State{Version: s.opt.Version, Host: boot.Host(ctx, s.host), GPUs: gpus}
 	if st.GPUs == nil {
 		st.GPUs = []*model.GPU{}
 	}
 	guests.Fill(s.host, st.GPUs)
 	for _, g := range st.GPUs {
 		card := s.store.Card(g)
-		pci.RememberVariant(g, prevGPU[g.BDF], card.BootPower)
 		sriov.Fill(s.host, g, card)
 		g.NextVFs = nextVFs(s.host, g, card)
 	}

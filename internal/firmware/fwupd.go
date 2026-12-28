@@ -288,13 +288,16 @@ func (m *Manager) PlanGuard(ctx context.Context, gpus []*model.GPU, block bool) 
 	next := merged(conf, add, remove)
 	installed := m.fwupdState(ctx, gpus[0], false).Installed
 
+	note := i18n.T("Va por modelo: afecta a todas las tarjetas iguales de este equipo.", "It goes by model: it affects every card of that model in this machine.")
+	if slices.ContainsFunc(gpus, func(g *model.GPU) bool { return g.Device == "e222" }) {
+		note = i18n.T("Va por identificador PCI: afecta a todas las tarjetas iguales (la B65 y la B65 Super comparten 8086:e222).", "It goes by PCI identifier: it affects every card with the same identifier (B65 and B65 Super share 8086:e222).")
+	}
 	free, held := i18n.T("puede cambiarla", "may change it"), i18n.T("la ignora", "ignores it")
 	p := &plan.Plan{Kind: "fwupd.guard", Risk: plan.RiskSafe,
 		Title: i18n.T("Impedir que fwupd cambie la FWDATA", "Keep fwupd from changing FWDATA"),
 		Summary: i18n.T("fwupd es el actualizador de firmware de Linux. Para él, la FWDATA pública de Intel es una actualización más, y en una B50 deja 2 particiones. Con esto deja de verla; el FW code, las OPROM y el resto del equipo se siguen actualizando.",
 			"fwupd is Linux's firmware updater. To it, Intel's public FWDATA is just another update, and it leaves a B50 with 2 partitions. With this it no longer sees it; the FW code, the OPROMs and the rest of the machine keep being updated."),
-		Changes: []plan.Change{{Label: i18n.Same("fwupd → FWDATA " + strings.Join(models, ", ")), Before: free, After: held, Effect: plan.Gain,
-			Note: i18n.T("Va por modelo: afecta a todas las tarjetas iguales de este equipo.", "It goes by model: it affects every card of that model in this machine.")}},
+		Changes:  []plan.Change{{Label: i18n.Same("fwupd → FWDATA " + strings.Join(models, ", ")), Before: free, After: held, Effect: plan.Gain, Note: note}},
 		Rollback: i18n.T("Se deshace desde la misma página: Cefiro quita solo lo que añadió.", "It can be undone from the same page: Cefiro removes only what it added."),
 	}
 	if !block {

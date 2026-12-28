@@ -2,6 +2,11 @@
 
 All notable changes to **Cefiro GPU Manager** are documented here. Detailed release notes for every version live in [`docs/releases/`](docs/releases/) and on [GitHub Releases](https://github.com/Cefiro-Labs/cefiro-gpu-manager/releases). Security-relevant fixes are explicitly called out in each release entry.
 
+## [v0.1.4] — 2026-12-28
+
+- Added Intel Arc Pro B65 and B65 Super support across PCI variant detection, firmware metadata, simulator fixtures, and bilingual manuals.
+- Hardened B65 / B65 Super detection and caching (PL1 vs PL2 handling, runtime PM transitions, disabled-limit backoff, boot provisioning refresh) and clarified shared `8086:e222` notices in boot mode and `fwupd` guards. See [`docs/releases/v0.1.4.md`](docs/releases/v0.1.4.md).
+
 ## [v0.1.3] — 2026-12-26
 
 - Clearer GPU status, five-minute trends, mobile layouts, keyboard navigation, and host/card identification during plan reviews across the web panel.

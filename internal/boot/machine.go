@@ -590,7 +590,7 @@ func (m *machine) leftBehind() []model.StaleEntry {
 	return out
 }
 
-// twins are the other cards of the same model.
+// twins are the other cards sharing this PCI device ID.
 func (m *machine) twins(g *model.GPU) []string {
 	var out []string
 	for _, o := range m.gpus {
@@ -599,6 +599,24 @@ func (m *machine) twins(g *model.GPU) []string {
 		}
 	}
 	return out
+}
+
+// twinModels lists the distinct model names of the other cards sharing g's PCI
+// device ID, and reports whether any differs from g.Model (as with B65 and B65
+// Super on 8086:e222).
+func (m *machine) twinModels(g *model.GPU) (models []string, mixed bool) {
+	for _, o := range m.gpus {
+		if o.BDF == g.BDF || o.Device != g.Device {
+			continue
+		}
+		if !slices.Contains(models, o.Model) {
+			models = append(models, o.Model)
+		}
+		if o.Model != g.Model {
+			mixed = true
+		}
+	}
+	return models, mixed
 }
 
 // why explains what prevents Cefiro from managing how this host starts.
