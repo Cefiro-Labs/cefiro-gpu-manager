@@ -147,7 +147,7 @@ func FwupdSince(device string) i18n.Text {
 	if device != "e222" && device != "e223" {
 		return i18n.Text{}
 	}
-	return i18n.T("Para la B65 y la B70 hace falta fwupd 2.1.4 o posterior: míralo con «fwupdmgr --version».", "The B65 and the B70 take fwupd 2.1.4 or later: see yours with \"fwupdmgr --version\".")
+	return i18n.T("Para la B65, la B65 Super y la B70 hace falta fwupd 2.1.4 o posterior: míralo con «fwupdmgr --version».", "The B65, the B65 Super and the B70 take fwupd 2.1.4 or later: see yours with \"fwupdmgr --version\".")
 }
 
 // CanSplitGroups reports whether the kernel of the platform knows pcie_acs_override,
@@ -279,8 +279,8 @@ func NewerKernel(h host.Host, major, minor int) (how, why i18n.Text, commands []
 			break
 		}
 		// They keep the number of an old Linux, and put the drivers of newer ones in it.
-		how = i18n.T("Red Hat y los sistemas derivados conservan el número de un Linux antiguo y le añaden drivers nuevos. En diciembre de 2026, las versiones 9.9 y 10.3 ya conocían la B50, la B60, la B65 y la B70. Actualiza el sistema y reinicia: Cefiro mira lo que trae tu kernel, no solo su número.",
-			"Red Hat and the systems derived from it keep the number of an old Linux and add newer drivers to it. In December 2026, versions 9.9 and 10.3 already knew the B50, the B60, the B65 and the B70. Update the system and reboot: Cefiro looks at what your kernel brings, not only at its number.")
+		how = i18n.T("Red Hat y los sistemas derivados conservan el número de un Linux antiguo y le añaden drivers nuevos. En diciembre de 2026, las versiones 9.9 y 10.3 ya conocían la B50, la B60, la B65, la B65 Super y la B70. Actualiza el sistema y reinicia: Cefiro mira lo que trae tu kernel, no solo su número.",
+			"Red Hat and the systems derived from it keep the number of an old Linux and add newer drivers to it. In December 2026, versions 9.9 and 10.3 already knew the B50, the B60, the B65, the B65 Super and the B70. Update the system and reboot: Cefiro looks at what your kernel brings, not only at its number.")
 		commands = []string{"dnf upgrade --refresh"}
 		has = [2]int{6, 17} // what the cards take
 	case model.SUSE:

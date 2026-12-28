@@ -2,7 +2,7 @@
 
 Guide for AI agents (Claude Code, Codex, etc.) working in this repository.
 
-Cefiro GPU Manager is a web panel for Intel Arc Pro B50, B60 and B70 cards on Linux. It runs as root on the machine that
+Cefiro GPU Manager is a web panel for Intel Arc Pro B50, B60, B65, B65 Super and B70 cards on Linux. It runs as root on the machine that
 holds the card, so a mistake can cost somebody their card or their host. Go with the standard library only, and Svelte 5
 with TypeScript.
 
@@ -56,7 +56,7 @@ web                     the UI (docs/DESIGN.md)
 - Before starting a non-trivial task, state in a sentence or two what you plan to do. Give a brief update when starting
   a major part of the work, changing plan, or launching something slow (Docker builds, smoke tests). At the end, call
   out what is still weak or what you could not check — always distinguish simulated (`internal/sim`) verification from
-  real B50/B60/B70 hardware.
+  real B50/B60/B65/B65 Super/B70 hardware.
 
 ## Workflow
 

@@ -1,5 +1,5 @@
 [Unit]
-Description=Cefiro GPU Manager: web UI for Intel Arc Pro B50/B60/B70
+Description=Cefiro GPU Manager: web UI for Intel Arc Pro B50/B60/B65/B65 Super/B70
 After=network.target
 
 # No sandboxing (PrivateTmp=, ProtectSystem=...): it would give Cefiro a mount

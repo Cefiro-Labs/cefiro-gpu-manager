@@ -33,6 +33,23 @@ func (c *Card) index() int {
 	return 0
 }
 
+func (c *Card) tdp() int {
+	if c.Opt.TDP > 0 {
+		return c.Opt.TDP
+	}
+	return pci.Specs[c.Opt.Device].TDP
+}
+
+func (c *Card) maxClock() int {
+	if c.Opt.MaxClock > 0 {
+		return c.Opt.MaxClock
+	}
+	if c.Opt.Device == "e222" {
+		return 2400
+	}
+	return 2600
+}
+
 func (c *Card) hwmon() string { return fmt.Sprintf("%s/hwmon/hwmon%d", c.real(c.BDF), 4+c.index()) }
 
 func text(f func() float64) func() string {
@@ -90,7 +107,7 @@ func (c *Card) addHwmon(m *meter) {
 	h.Hook(hw+"/fan1_input", text(func() float64 { return c.vitals(time.Now()).rpm }), nil)
 
 	h.Set(hw+"/power1_label", "card\n")
-	boot := int64(pci.Specs[c.Opt.Device].TDP) * 1e6
+	boot := int64(c.tdp()) * 1e6
 	limit := &register{v: boot}
 	h.Hook(hw+"/power1_cap", limit.show, func(v string) error {
 		n, err := strconv.ParseInt(v, 10, 64)
@@ -225,7 +242,7 @@ func (c *Card) addFan() {
 func (c *Card) addGT(m *meter, gt int) {
 	h := c.h
 	p := fmt.Sprintf("%s/tile0/gt%d", c.real(c.BDF), gt)
-	lo, hi := 400, []int{2600, 1500}[gt]
+	lo, hi := 400, []int{c.maxClock(), 1500}[gt]
 	act := func() float64 {
 		v := c.vitals(time.Now())
 		if gt == 1 && v.act > 0 {
@@ -343,17 +360,18 @@ func (c *Card) busy(t time.Time) float64 {
 
 func (c *Card) vitals(t time.Time) vitals {
 	h, hw, gt := c.h, c.hwmon(), c.real(c.BDF)+"/tile0/gt0"
-	tdp := float64(pci.Specs[c.Opt.Device].TDP)
+	tdp := float64(c.tdp())
 	limit := float64(host.ReadIntOr(h, hw+"/power1_cap", 0)) / 1e6
 	if limit == 0 {
 		limit = tdp
 	}
-	lo, hi := float64(host.ReadIntOr(h, gt+"/freq0/min_freq", 1200)), float64(host.ReadIntOr(h, gt+"/freq0/max_freq", 2600))
+	rp0 := float64(c.maxClock())
+	lo, hi := float64(host.ReadIntOr(h, gt+"/freq0/min_freq", 1200)), float64(host.ReadIntOr(h, gt+"/freq0/max_freq", int64(c.maxClock())))
 	idle := 6 + 0.045*tdp
 	// demand is what a load would draw, and the clock it would run at.
 	demand := func(load float64) (watts, clock float64) {
-		clock = max(lo, min(hi, 1500+1100*load))
-		return idle + (1.15*tdp-idle)*load*math.Pow(clock/2600, 1.5), clock
+		clock = max(lo, min(hi, 1500+(rp0-1500)*load))
+		return idle + (1.15*tdp-idle)*load*math.Pow(clock/rp0, 1.5), clock
 	}
 
 	load, heat := c.busy(t), c.smooth(t)
@@ -485,24 +503,29 @@ func (m *meter) advance() {
 	m.vram += 150e9 * load * d
 }
 
-// Kinds of PMT block that the sim's cards carry: the B50 the newer layout and the
-// others the older one, whose 64-bit counters have the high word first.
+// Kinds of PMT block that the sim's cards carry: the B50 and G31 cards the newer
+// layout, and the other G21 cards the older one whose 64-bit counters have the
+// high word first.
 const (
 	punitGUID     = 0x1e2f8202
 	oobmsmGUID    = 0x5e2f8211
 	oobmsmOldGUID = 0x5e2f8210
+	punitG31GUID  = 0x1e2f8302
+	oobmsmG31GUID = 0x5e2f8311
 )
 
 func (c *Card) addPMT(m *meter) {
 	h, idx := c.h, c.index()
-	oob := oobmsmOldGUID
-	if c.Opt.Device == "e212" {
-		oob = oobmsmGUID
+	punit, oob, lowFirst := punitGUID, oobmsmOldGUID, false
+	if pci.Specs[c.Opt.Device].Chip == "G31" {
+		punit, oob, lowFirst = punitG31GUID, oobmsmG31GUID, true
+	} else if c.Opt.Device == "e212" {
+		oob, lowFirst = oobmsmGUID, true
 	}
 	for i, b := range []struct {
 		guid, size int
 		read       func([]byte)
-	}{{punitGUID, 2048, m.punit}, {oob, 4096, func(b []byte) { m.oobmsm(b, oob == oobmsmGUID) }}} {
+	}{{punit, 2048, m.punit}, {oob, 4096, func(b []byte) { m.oobmsm(b, lowFirst) }}} {
 		name := fmt.Sprintf("telem%d", 2*idx+i)
 		p := fmt.Sprintf("%s/intel_vsec.telemetry.%d/intel_pmt/%s", c.real(c.BDF), 2*idx+i, name)
 		h.Set(p+"/guid", fmt.Sprintf("0x%x\n", b.guid))

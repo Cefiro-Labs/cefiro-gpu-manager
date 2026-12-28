@@ -4,6 +4,7 @@ package pci
 
 import (
 	"encoding/binary"
+	"math"
 	"path"
 	"slices"
 	"strconv"
@@ -41,9 +42,20 @@ var Specs = map[string]Spec{
 	"e210": {"Arc (Battlemage G21)", "G21", 24 * gib, 200, true},
 	"e211": {"Arc Pro B60", "G21", 24 * gib, 200, true},
 	"e212": {"Arc Pro B50", "G21", 16 * gib, 70, true},
+	// Both Arc Pro B65 (200 W, 2400 MHz) and Arc Pro B65 Super (260 W reference,
+	// up to 280-302 W on partner boards, up to 2750 MHz) use device id e222.
 	"e222": {"Arc Pro B65", "G31", 32 * gib, 200, true},
 	"e223": {"Arc Pro B70", "G31", 32 * gib, 230, true},
 }
+
+const (
+	b65Device      = "e222"
+	b65SuperModel  = "Arc Pro B65 Super"
+	b65SuperTDP    = 260
+	b65SuperMinW   = 250  // above standard B65 boards (200 W, up to 240 W in FWDATA)
+	b65SuperMaxW   = 500  // below the 8x-misscaled values of the xe power cap bug
+	b65SuperMinRP0 = 2650 // MHz; standard B65 boosts to 2400 MHz, Super up to 2750 MHz
+)
 
 // id reads a "0x8086" attribute as "8086".
 func id(h host.Host, bdf, attr string) string {
@@ -347,7 +359,80 @@ func Read(h host.Host, bdf string) *model.GPU {
 			g.Survivability = "Boot"
 		}
 	}
+	detectB65Super(h, g)
 	return g
+}
+
+// b65PowerW reads the card's board power ceiling in W from hwmon, preferring
+// powerN_cap_max (kernel 7.5+) so a user-lowered limit does not hide it.
+func b65PowerW(h host.Host, bdf string) float64 {
+	for _, hw := range host.Glob(h, Dev(bdf, "hwmon"), "hwmon*") {
+		for _, l := range host.Glob(h, hw, "power*_label") {
+			if s, _ := host.ReadString(h, l); s != "card" {
+				continue
+			}
+			base := strings.TrimSuffix(l, "_label")
+			for _, suffix := range []string{"_cap_max", "_cap", "_max"} {
+				if p := base + suffix; h.Exists(p) {
+					if uw := host.ReadIntOr(h, p, 0); uw > 0 {
+						if w := float64(uw) / 1e6; w <= b65SuperMaxW {
+							return w
+						}
+					}
+					return 0
+				}
+			}
+		}
+	}
+	return 0
+}
+
+// detectB65Super tells an Arc Pro B65 Super apart from a standard B65. Both
+// share PCI device ID 8086:e222; the Super raises boost clocks (up to 2750 MHz)
+// and board power (260 W reference, up to 280-302 W on partner cards). It only
+// probes xe sysfs while the card is awake, so it never wakes a sleeping GPU.
+func detectB65Super(h host.Host, g *model.GPU) {
+	if g.Device != b65Device || g.Driver != "xe" || g.Runtime == "suspended" || g.Survivability != "" {
+		return
+	}
+	rp0 := host.ReadIntOr(h, Dev(g.BDF, "tile0/gt0/freq0/rp0_freq"), 0)
+	capW := b65PowerW(h, g.BDF)
+	if rp0 < b65SuperMinRP0 && capW < b65SuperMinW {
+		return
+	}
+	g.Model = b65SuperModel
+	g.TDPWatts = b65SuperTDP
+	if capW >= b65SuperMinW {
+		g.TDPWatts = int(math.Round(capW))
+	}
+}
+
+// RememberVariant keeps a B65 Super's model and TDP when xe cannot be queried
+// (while the card is suspended or bound to another driver), using the previous
+// reading of the same card or its recorded boot power limit.
+func RememberVariant(g, prev *model.GPU, bootPowerW float64) {
+	if g == nil || g.Device != b65Device {
+		return
+	}
+	samePrev := prev != nil && prev.BDF == g.BDF && prev.Device == g.Device && prev.SubVendor == g.SubVendor && prev.SubDevice == g.SubDevice && prev.Model == b65SuperModel
+	if g.Model != b65SuperModel {
+		if samePrev {
+			g.Model, g.TDPWatts = prev.Model, prev.TDPWatts
+			return
+		}
+		if bootPowerW >= b65SuperMinW && bootPowerW <= b65SuperMaxW {
+			g.Model, g.TDPWatts = b65SuperModel, int(math.Round(bootPowerW))
+		}
+		return
+	}
+	if samePrev && prev.TDPWatts > g.TDPWatts {
+		g.TDPWatts = prev.TDPWatts
+	}
+	if bootPowerW >= b65SuperMinW && bootPowerW <= b65SuperMaxW {
+		if w := int(math.Round(bootPowerW)); w > g.TDPWatts {
+			g.TDPWatts = w
+		}
+	}
 }
 
 // Link reads the PCIe link of a port.

@@ -29,7 +29,7 @@ import (
 // version is set at build time.
 var version = "dev"
 
-const usage = `Cefiro GPU Manager: Intel Arc Pro B50/B60/B70 on Linux
+const usage = `Cefiro GPU Manager: Intel Arc Pro B50/B60/B65/B65 Super/B70 on Linux
 
   cefiro-gpu-manager serve      web UI (default)
   cefiro-gpu-manager provision  apply the saved configuration to the cards (boot service)

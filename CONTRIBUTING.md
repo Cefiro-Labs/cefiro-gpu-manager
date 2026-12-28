@@ -4,7 +4,7 @@ Thank you for your interest in contributing to **Cefiro GPU Manager**.
 
 ## Issues & Feature Requests
 
-- **Bug reports and feature requests:** Open a [GitHub issue](https://github.com/Cefiro-Labs/cefiro-gpu-manager/issues) including your Cefiro GPU Manager version, Linux kernel version, GPU model (B50/B60/B70), hypervisor (if any), and redacted logs.
+- **Bug reports and feature requests:** Open a [GitHub issue](https://github.com/Cefiro-Labs/cefiro-gpu-manager/issues) including your Cefiro GPU Manager version, Linux kernel version, GPU model (B50/B60/B65/B65 Super/B70), hypervisor (if any), and redacted logs.
 - **Security vulnerabilities:** Please follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
 
 ## Pull Requests

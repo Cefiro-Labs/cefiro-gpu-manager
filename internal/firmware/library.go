@@ -116,7 +116,7 @@ func board(i *fwimage.Info) string {
 	case i.Chip() == "G21":
 		return "B50, B60, B570, B580"
 	case i.Chip() == "G31":
-		return "B65, B70"
+		return "B65, B65 Super, B70"
 	}
 	return ""
 }

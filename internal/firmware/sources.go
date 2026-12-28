@@ -45,8 +45,8 @@ var published = map[string]string{
 
 var sources = []source{
 	{Source: model.Source{ID: "lvfs-21.1180", Name: "LVFS 21.1180", Bytes: 17145228,
-		Notes: i18n.T("La descarga ligera, con lo último: FW code 21.1182 (31.1062 para B65 y B70) y OPROM 23.1066. Sus FWDATA son las públicas: en una B50 dejan 2 particiones.",
-			"The light download, with the latest: FW code 21.1182 (31.1062 for B65 and B70) and OPROM 23.1066. Its FWDATA images are the public ones: on a B50 they leave 2 partitions.")},
+		Notes: i18n.T("La descarga ligera, con lo último: FW code 21.1182 (31.1062 para B65, B65 Super y B70) y OPROM 23.1066. Sus FWDATA son las públicas: en una B50 dejan 2 particiones.",
+			"The light download, with the latest: FW code 21.1182 (31.1062 for B65, B65 Super and B70) and OPROM 23.1066. Its FWDATA images are the public ones: on a B50 they leave 2 partitions.")},
 		url: lvfs + "a4dedea0bb88dd9f0cb9260dc7c065fda60d926c739c2ef5f007ecaf1e6d5637-intel-arc-bmg-21.1180.cab", sum: "a4dedea0bb88dd9f0cb9260dc7c065fda60d926c739c2ef5f007ecaf1e6d5637", exact: true, tag: "LVFS 21.1180"},
 	{Source: model.Source{ID: "lvfs-21.1177", Name: "LVFS 21.1177", Bytes: 14113882,
 		Notes: i18n.T("La entrega anterior. Es la única con las últimas FWDATA de la B570 y de la B60 de referencia de Intel, y trae la 203.39 de la B50.",
@@ -61,8 +61,8 @@ var sources = []source{
 			"Intel's Windows driver, of which only the firmware is kept (some 15 MB). It is the smallest download with the 24 partition FWDATA for the B50, which is not on LVFS.")},
 		url: "https://downloadmirror.intel.com/922892/gfx_win_101.8804.exe", sum: "6797e88ac8aa6b66fc87078fcd695c03e9fa127e38d4666439ae6082b56042fc", exact: true, tag: "driver 8804"},
 	{Source: model.Source{ID: "intel-9261", Name: "Intel driver 101.9261", Bytes: 901207632, Golden: true,
-		Notes: i18n.T("El driver de Windows más reciente que conocemos. Para B50, B60, B65 y B70 no trae nada más nuevo que LVFS, salvo la FWDATA de la Maxsun B60 Dual, pero incluye las de 24 particiones de la B50 y de la B580.",
-			"The most recent Windows driver we know of. For B50, B60, B65 and B70 it has nothing newer than LVFS, except the FWDATA for the Maxsun B60 Dual, but it includes the 24 partition ones for the B50 and the B580.")},
+		Notes: i18n.T("El driver de Windows más reciente que conocemos. Para B50, B60, B65, B65 Super y B70 no trae nada más nuevo que LVFS, salvo la FWDATA de la Maxsun B60 Dual, pero incluye las de 24 particiones de la B50 y de la B580.",
+			"The most recent Windows driver we know of. For B50, B60, B65, B65 Super and B70 it has nothing newer than LVFS, except the FWDATA for the Maxsun B60 Dual, but it includes the 24 partition ones for the B50 and the B580.")},
 		url: "https://downloadmirror.intel.com/934965/gfx_win_101.9261.exe", sum: "9159c0563512e5471a12aa0cc2b2c671840b176c69a6bcce1d91b3899dac5ca4", exact: true, tag: "driver 9261"},
 	{Source: model.Source{ID: "intel-6979", Name: "Intel driver 101.6979", Bytes: 847841592,
 		Notes: i18n.T("Driver antiguo de Windows. Es la única fuente conocida de la FWDATA 203.31 de la B50, la de 12 particiones. El resto de su firmware es viejo.",

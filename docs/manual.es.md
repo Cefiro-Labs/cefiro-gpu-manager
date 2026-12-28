@@ -1,6 +1,6 @@
 # Manual de Cefiro GPU Manager
 
-Panel web para las **Intel Arc Pro B50, B60 y B70** en Linux. Se ejecuta en un contenedor de Docker y
+Panel web para las **Intel Arc Pro B50, B60, B65, B65 Super y B70** en Linux. Se ejecuta en un contenedor de Docker y
 gestiona el host donde está la tarjeta. [English](manual.md)
 
 No depende de ningún hipervisor. Reconoce las máquinas de Proxmox, libvirt (virt-manager, Cockpit), TrueNAS y Unraid,
@@ -133,6 +133,10 @@ arranque. Lo dice en su página, y lo demás funciona.
 - **Un driver de Windows puede cambiar el firmware.** En una VM que tenga la tarjeta entera, el instalador de Intel actualiza
   el firmware sin preguntar, y una golden puede pasar de 24 particiones a 2. Cefiro solo ofrece el driver a las VM con una
   partición.
+- **La B65 y la B65 Super comparten el mismo identificador PCI (`8086:e222`).** Mientras `xe` lleva la tarjeta y está
+  despierta, Cefiro distingue una B65 Super por su frecuencia máxima o su límite de potencia más altos (a partir de 260 W,
+  en lugar de 200 W) y lo recuerda mientras duerme. Sin `xe` (por ejemplo, reservada entera para una VM sin lecturas
+  anteriores), aparece como B65.
 - **24 particiones y 48 GB.** Son 24 ventanas de 2 GB de espacio de direcciones, no memoria. La B50 tiene 16 GB, y
   eso es lo que se reparte.
 - **Hay dos FWDATA 203.37 distintas para la B50:** la golden (24 particiones y, según cuentan varios dueños, sin el freno a

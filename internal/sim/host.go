@@ -40,6 +40,8 @@ type CardOptions struct {
 	Driver                       string // "xe" by default; "vfio-pci", ""
 	ATS                          bool
 	Label                        string // the maker's mark in the FWDATA
+	TDP                          int    // W; overrides pci.Specs[Device].TDP when > 0
+	MaxClock                     int    // MHz; overrides the default rp0_freq when > 0
 	// SharedGroup puts the card and its VFs in one IOMMU group.
 	SharedGroup bool
 	BootVGA     bool

@@ -299,3 +299,33 @@ func TestPatchOnAB70(t *testing.T) {
 		}
 	}
 }
+
+func TestB65AndB65SuperGoals(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		card     sim.CardOptions
+		wantMax  float64
+		wantCool int
+		wantSave int
+	}{
+		{"B65", sim.B65(3), 200, 160, 140},
+		{"B65 Super 260W", sim.B65Super(3), 260, 210, 180},
+		{"B65 Super 280W", func() sim.CardOptions { c := sim.B65Super(3); c.TDP = 280; return c }(), 280, 225, 195},
+	} {
+		r := rigWith(t, "7.5", tc.card)
+		st := r.state()
+		if !st.PowerCap.Supported || st.PowerCap.Max != tc.wantMax {
+			t.Fatalf("%s: powerCap=%+v, want max %.0f", tc.name, st.PowerCap, tc.wantMax)
+		}
+		g := r.guide()
+		got := map[string]int{}
+		for _, goal := range g.Goals {
+			if goal.Config.PowerCap != nil {
+				got[goal.ID] = *goal.Config.PowerCap
+			}
+		}
+		if got["cool"] != tc.wantCool || got["save"] != tc.wantSave {
+			t.Errorf("%s: goals=%v, want cool=%d save=%d", tc.name, got, tc.wantCool, tc.wantSave)
+		}
+	}
+}

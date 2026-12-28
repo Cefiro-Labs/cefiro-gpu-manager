@@ -4,7 +4,7 @@
 </h1>
 
 <p align="center">
-  Firmware, SR-IOV partitions and monitoring for Intel Arc Pro B50, B60 and B70 on Linux, from your browser.
+  Firmware, SR-IOV partitions and monitoring for Intel Arc Pro B50, B60, B65, B65 Super and B70 on Linux, from your browser.
 </p>
 
 <p align="center">

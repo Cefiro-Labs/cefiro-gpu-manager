@@ -1016,6 +1016,8 @@ func TestWindows(t *testing.T) {
 		{"golden", sim.B50(3), map[int]int64{1: 16 * gib, 3: 16 * gib, 4: 8 * gib, 6: 8 * gib, 7: 4 * gib, 12: 4 * gib, 13: 2 * gib, 24: 2 * gib}, 24},
 		{"public", func() sim.CardOptions { c := sim.B50(3); c.FWData = sim.Public41B50; return c }(), map[int]int64{1: 16 * gib, 2: 8 * gib}, 2},
 		{"203.31", func() sim.CardOptions { c := sim.B50(3); c.FWData = sim.Old31B50; return c }(), map[int]int64{2: 8 * gib, 3: 8 * gib, 4: 4 * gib, 6: 4 * gib, 7: 2 * gib, 12: 2 * gib}, 12},
+		{"b65", sim.B65(3), map[int]int64{1: 32 * gib, 2: 16 * gib, 3: 16 * gib, 4: 8 * gib, 7: 8 * gib}, 7},
+		{"b65-super", sim.B65Super(3), map[int]int64{1: 32 * gib, 2: 16 * gib, 3: 16 * gib, 4: 8 * gib, 7: 8 * gib}, 7},
 	} {
 		g := filled(machine(sim.Options{Cards: []sim.CardOptions{c.info}}), nil)
 		if len(g.SRIOV.BarFor) != c.total {
@@ -1056,6 +1058,8 @@ func TestPresets(t *testing.T) {
 		// With three, its windows would leave the large one like the small ones.
 		{"gunnir", sim.GunnirB50(3), nil, "whole desktop-service shared-1 shared-2 equal-2 equal-3 equal-4", "vfio-pci"},
 		{"b60", sim.B60(3), nil, "whole desktop-service shared-1 shared-2 large-small equal-2 equal-3 equal-4 office", "vfio-pci"},
+		{"b65", sim.B65(3), nil, "whole desktop-service shared-1 shared-2 large-small equal-2 equal-3 equal-4 office", "vfio-pci"},
+		{"b65-super", sim.B65Super(3), nil, "whole desktop-service shared-1 shared-2 large-small equal-2 equal-3 equal-4 office", "vfio-pci"},
 		{"no iommu", public, noIOMMU, "whole desktop-service shared-1 shared-2 equal-2", "xe"},
 	} {
 		h := machine(sim.Options{Cards: []sim.CardOptions{c.card}})

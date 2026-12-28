@@ -210,7 +210,7 @@ func (c *current) fwCode(o *opinion, it *item, now *version) {
 		o.verdict = incompatible
 		o.block("other-chip", i18n.T("Es para otro chip", "It is for another chip"),
 			i18n.F("Esta imagen es para el chip %[1]s y tu tarjeta lleva un %[2]s.", "This image is for the %[1]s chip and your card has a %[2]s.", cmp.Or(it.img.Chip, "?"), c.g.Chip),
-			i18n.T("Las B50 y B60 usan la imagen G21; las B65 y B70, la G31.", "B50 and B60 take the G21 image; B65 and B70 the G31 one."))
+			i18n.T("Las B50 y B60 usan la imagen G21; las B65, B65 Super y B70, la G31.", "B50 and B60 take the G21 image; B65, B65 Super and B70 the G31 one."))
 		return
 	}
 	if it.info.ArbSVN < c.r.minArb {
