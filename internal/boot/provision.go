@@ -92,6 +92,7 @@ func provision(e *plan.Exec, bdf string, c *config.Card, split, tune bool) error
 		return errors.New("the card has just disappeared")
 	}
 	g = gpus[i]
+	pci.RememberVariant(g, nil, c.BootPower)
 	sriov.Fill(h, g, c)
 	var errs []error
 	if split {

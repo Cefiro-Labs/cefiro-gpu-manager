@@ -70,7 +70,7 @@ jobs:
         run: |
           docker buildx build --platform linux/amd64,linux/arm64 --push \
             --annotation "index:org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
-            --annotation "index:org.opencontainers.image.description=Firmware, SR-IOV partitions and monitoring for Intel Arc Pro B50, B60 and B70 on Linux" \
+            --annotation "index:org.opencontainers.image.description=Firmware, SR-IOV partitions and monitoring for Intel Arc Pro B50, B60, B65, B65 Super and B70 on Linux" \
             --annotation "index:org.opencontainers.image.licenses=Apache-2.0" \
             -t "$IMAGE:$VERSION" -t "$IMAGE:latest" .
 

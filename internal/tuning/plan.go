@@ -496,6 +496,11 @@ func Provision(e *plan.Exec, g *model.GPU, want model.TuningConfig) error {
 	}
 	// Right after loading, the driver may still be publishing its files.
 	_ = e.Wait(provisionWait, "the driver's files", func() bool { return h.Exists(freq(g.BDF, 0, "max_freq")) })
+	if g.Device == "e222" {
+		if fresh := pci.Read(h, g.BDF); fresh.TDPWatts > g.TDPWatts {
+			g = fresh
+		}
+	}
 	st := State(h, g, nil, nil, nil)
 	want.HoldTemp = nil // that is for whoever stays running
 	want.FanMode = fanMode(want)

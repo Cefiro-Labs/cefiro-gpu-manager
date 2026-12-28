@@ -70,7 +70,13 @@ func PlanMode(ctx context.Context, h host.Host, info model.HostInfo, g *model.GP
 		return nil, i18n.Err("«%s» no es un modo de arranque.", "\"%s\" is not a boot mode.", mode)
 	}
 
-	m := read(ctx, h, info, pci.Discover(h))
+	gpus := pci.Discover(h)
+	if store != nil {
+		for _, o := range gpus {
+			pci.RememberVariant(o, nil, store.Card(o).BootPower)
+		}
+	}
+	m := read(ctx, h, info, gpus)
 	c := newChange(m, p)
 	m.watch(p, self, store, g.BDF)
 	if why := m.why(); !why.Empty() {
@@ -879,8 +885,13 @@ func (c *change) reserveNAS(g *model.GPU) {
 // cannot be told apart.
 func (c *change) forbid(g *model.GPU, twins []string) {
 	if len(twins) > 0 {
-		c.p.Block("twins", i18n.T("Dejaría sin driver también a la otra tarjeta igual", "It would leave the other identical card without a driver too"),
-			i18n.F("En este sistema solo se puede hacer por modelo, y tienes otra %s en %s.", "On this system it can only be done by model, and you have another %s at %s.", g.Model, strings.Join(twins, ", ")), i18n.Text{})
+		if models, mixed := c.m.twinModels(g); mixed {
+			c.p.Block("twins", i18n.T("Dejaría sin driver también a la otra tarjeta", "It would leave the other card without a driver too"),
+				i18n.F("En este sistema solo se puede hacer por identificador PCI (8086:%s), que comparte con la %s en %s.", "On this system it can only be done by PCI identifier (8086:%s), which it shares with the %s at %s.", g.Device, strings.Join(models, ", "), strings.Join(twins, ", ")), i18n.Text{})
+		} else {
+			c.p.Block("twins", i18n.T("Dejaría sin driver también a la otra tarjeta igual", "It would leave the other identical card without a driver too"),
+				i18n.F("En este sistema solo se puede hacer por modelo, y tienes otra %s en %s.", "On this system it can only be done by model, and you have another %s at %s.", g.Model, strings.Join(twins, ", ")), i18n.Text{})
+		}
 		return
 	}
 	if c.m.info.Platform == model.TrueNAS && slices.Contains(c.m.nas.Isolated, g.BDF) {
@@ -889,8 +900,11 @@ func (c *change) forbid(g *model.GPU, twins []string) {
 	p := param{key: "xe.force_probe", val: "!" + g.Device, list: true}
 	c.edits = slices.DeleteFunc(c.edits, func(e edit) bool { return e.key == p.key })
 	c.edits = append(c.edits, edit{p, true})
-	c.p.Notice(plan.Notice{Code: "by-model", Level: plan.Info, Title: i18n.T("Va por modelo, no por ranura", "It goes by model, not by slot"),
-		Body: i18n.F("Aquí se hace diciéndole a xe que ignore las %s. Si más adelante añades otra igual, tampoco tendrá driver.", "Here it is done by telling xe to ignore every %s. If you add another one later, it will not have a driver either.", g.Model)})
+	body := i18n.F("Aquí se hace diciéndole a xe que ignore las %s. Si más adelante añades otra igual, tampoco tendrá driver.", "Here it is done by telling xe to ignore every %s. If you add another one later, it will not have a driver either.", g.Model)
+	if g.Device == "e222" {
+		body = i18n.T("Aquí se hace diciéndole a xe que ignore las Arc Pro B65 y B65 Super (comparten el identificador 8086:e222). Si más adelante añades otra, tampoco tendrá driver.", "Here it is done by telling xe to ignore every Arc Pro B65 and B65 Super (they share the 8086:e222 identifier). If you add another one later, it will not have a driver either.")
+	}
+	c.p.Notice(plan.Notice{Code: "by-model", Level: plan.Info, Title: i18n.T("Va por modelo, no por ranura", "It goes by model, not by slot"), Body: body})
 }
 
 // giveToVM explains the step that is left to the person.

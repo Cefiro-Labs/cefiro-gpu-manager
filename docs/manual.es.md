@@ -134,8 +134,8 @@ arranque. Lo dice en su página, y lo demás funciona.
   el firmware sin preguntar, y una golden puede pasar de 24 particiones a 2. Cefiro solo ofrece el driver a las VM con una
   partición.
 - **La B65 y la B65 Super comparten el mismo identificador PCI (`8086:e222`).** Mientras `xe` lleva la tarjeta y está
-  despierta, Cefiro distingue una B65 Super por su frecuencia máxima o su límite de potencia más altos (a partir de 260 W,
-  en lugar de 200 W) y lo recuerda mientras duerme. Sin `xe` (por ejemplo, reservada entera para una VM sin lecturas
+  despierta, Cefiro distingue una B65 Super por su frecuencia máxima o su límite de potencia sostenido más altos (a partir de
+  250 W, en lugar de 200 W) y lo recuerda mientras duerme. Sin `xe` (por ejemplo, reservada entera para una VM sin lecturas
   anteriores), aparece como B65.
 - **24 particiones y 48 GB.** Son 24 ventanas de 2 GB de espacio de direcciones, no memoria. La B50 tiene 16 GB, y
   eso es lo que se reparte.

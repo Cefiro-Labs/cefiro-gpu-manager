@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"cefiro-gpu-manager/internal/host"
 	"cefiro-gpu-manager/internal/model"
@@ -289,13 +291,21 @@ func MEI(h host.Host, bdf string) string {
 
 // Discover lists the Battlemage cards in bus order.
 func Discover(h host.Host) []*model.GPU {
+	return discover(h, nil, nil)
+}
+
+func discover(h host.Host, cache *VariantCache, bootPower func(*model.GPU) float64) []*model.GPU {
 	names, _ := h.ReadDir(Root)
 	slices.Sort(names)
 	var out []*model.GPU
 	for _, bdf := range names {
 		if IsBDF(bdf) && id(h, bdf, "vendor") == "8086" {
 			if _, ok := Specs[id(h, bdf, "device")]; ok && !IsVF(h, bdf) {
-				out = append(out, Read(h, bdf))
+				if cache != nil {
+					out = append(out, cache.read(h, bdf, bootPower))
+				} else {
+					out = append(out, Read(h, bdf))
+				}
 			}
 		}
 	}
@@ -305,7 +315,12 @@ func Discover(h host.Host) []*model.GPU {
 // Read describes one card. SRIOV, Users and the provisioning of each VF are
 // filled in by other packages.
 func Read(h host.Host, bdf string) *model.GPU {
-	g := &model.GPU{BDF: bdf, GroupPeers: []string{}, VFs: []*model.VF{}, Users: []model.User{}}
+	g, _, _ := readGPU(h, bdf, true)
+	return g
+}
+
+func readGPU(h host.Host, bdf string, probePower bool) (g *model.GPU, fixedPower, powerDisabled bool) {
+	g = &model.GPU{BDF: bdf, GroupPeers: []string{}, VFs: []*model.VF{}, Users: []model.User{}}
 	g.Vendor, g.Device, g.SubVendor, g.SubDevice = ID(h, bdf)
 	s := Specs[g.Device]
 	g.Model, g.Chip, g.VRAMBytes, g.TDPWatts = s.Model, s.Chip, s.VRAM, s.TDP
@@ -359,77 +374,228 @@ func Read(h host.Host, bdf string) *model.GPU {
 			g.Survivability = "Boot"
 		}
 	}
-	detectB65Super(h, g)
+	fixedPower, powerDisabled = detectB65Super(h, g, probePower)
+	return g, fixedPower, powerDisabled
+}
+
+// powerOffWait matches telemetry's backoff after reading a disabled power limit,
+// because xe logs a kernel message on every read of a disabled limit.
+const powerOffWait = 10 * time.Minute
+
+type cachedVariant struct {
+	subVendor, subDevice string
+	model                string
+	tdp                  int
+}
+
+// VariantCache keeps per-card B65/B65 Super observations across periodic reads
+// so a sleeping or vfio-bound card keeps its identity, a pre-7.5 lowered cap
+// keeps a partner board's higher TBP, and a disabled power limit is not polled
+// on every refresh. The zero value is ready to use.
+type VariantCache struct {
+	mu       sync.Mutex
+	live     map[string]cachedVariant
+	powerOff map[string]time.Time
+}
+
+// Discover lists the Battlemage cards in bus order, applying remembered B65
+// Super state and backing off disabled hwmon power limits between refreshes.
+func (v *VariantCache) Discover(h host.Host, bootPower func(*model.GPU) float64) []*model.GPU {
+	return discover(h, v, bootPower)
+}
+
+func (v *VariantCache) read(h host.Host, bdf string, bootPower func(*model.GPU) float64) *model.GPU {
+	now := time.Now()
+	v.mu.Lock()
+	offAt := v.powerOff[bdf]
+	prev, hasPrev := v.live[bdf]
+	v.mu.Unlock()
+
+	probePower := offAt.IsZero() || now.Sub(offAt) > powerOffWait
+	g, fixedPower, powerDisabled := readGPU(h, bdf, probePower)
+	if g.Device != b65Device {
+		return g
+	}
+
+	canProbe := canProbeB65(g)
+	var prevGPU *model.GPU
+	if hasPrev {
+		prevGPU = &model.GPU{
+			BDF:       bdf,
+			Device:    b65Device,
+			SubVendor: prev.subVendor,
+			SubDevice: prev.subDevice,
+			Model:     prev.model,
+			TDPWatts:  prev.tdp,
+		}
+	}
+
+	if canProbe {
+		v.mu.Lock()
+		if v.live == nil {
+			v.live = map[string]cachedVariant{}
+		}
+		if v.powerOff == nil {
+			v.powerOff = map[string]time.Time{}
+		}
+		if powerDisabled {
+			v.powerOff[bdf] = now
+		} else if probePower {
+			delete(v.powerOff, bdf)
+		}
+		liveTDP := g.TDPWatts
+		if g.Model == b65SuperModel && !fixedPower && sameB65Super(g, prevGPU) && prev.tdp > liveTDP {
+			liveTDP = prev.tdp
+		}
+		v.live[bdf] = cachedVariant{
+			subVendor: g.SubVendor,
+			subDevice: g.SubDevice,
+			model:     g.Model,
+			tdp:       liveTDP,
+		}
+		v.mu.Unlock()
+	}
+
+	var bootW float64
+	if bootPower != nil {
+		bootW = bootPower(g)
+	}
+	rememberVariant(g, prevGPU, bootW, fixedPower)
 	return g
 }
 
-// b65PowerW reads the card's board power ceiling in W from hwmon, preferring
-// powerN_cap_max (kernel 7.5+) so a user-lowered limit does not hide it.
-func b65PowerW(h host.Host, bdf string) float64 {
+func canProbeB65(g *model.GPU) bool {
+	if g == nil || g.Device != b65Device || g.Driver != "xe" || g.Survivability != "" {
+		return false
+	}
+	switch g.Runtime {
+	case "suspended", "suspending", "resuming":
+		return false
+	}
+	return true
+}
+
+func sameB65Super(g, prev *model.GPU) bool {
+	return prev != nil && prev.BDF == g.BDF && prev.Device == g.Device &&
+		prev.SubVendor == g.SubVendor && prev.SubDevice == g.SubDevice && prev.Model == b65SuperModel
+}
+
+// b65Power reads the card's board power ceiling in W from xe's hwmon. It
+// prefers powerN_max (PL1, sustained board power) over powerN_cap_max /
+// powerN_cap (PL2, burst limit) so a standard B65 with a higher burst cap is
+// not mistaken for a B65 Super. fixed reports that the value came from
+// powerN_cap_max (kernel 7.5+ boot ceiling), which ignores user-lowered caps.
+// disabled reports that an attribute exists and read as 0.
+func b65Power(h host.Host, bdf string) (watts float64, fixed, disabled bool) {
 	for _, hw := range host.Glob(h, Dev(bdf, "hwmon"), "hwmon*") {
+		if n, err := host.ReadString(h, hw+"/name"); err == nil && n != "xe" {
+			continue
+		}
 		for _, l := range host.Glob(h, hw, "power*_label") {
 			if s, _ := host.ReadString(h, l); s != "card" {
 				continue
 			}
 			base := strings.TrimSuffix(l, "_label")
-			for _, suffix := range []string{"_cap_max", "_cap", "_max"} {
-				if p := base + suffix; h.Exists(p) {
-					if uw := host.ReadIntOr(h, p, 0); uw > 0 {
-						if w := float64(uw) / 1e6; w <= b65SuperMaxW {
-							return w
-						}
+			if p := base + "_max"; h.Exists(p) {
+				uw, err := host.ReadInt(h, p)
+				if err == nil && uw > 0 {
+					if w := float64(uw) / 1e6; w <= b65SuperMaxW {
+						return w, false, false
 					}
-					return 0
+					return 0, false, false
+				}
+				if err == nil && uw == 0 {
+					disabled = true
+				}
+			}
+			if p := base + "_cap_max"; h.Exists(p) {
+				uw, err := host.ReadInt(h, p)
+				if err == nil && uw > 0 {
+					if w := float64(uw) / 1e6; w <= b65SuperMaxW {
+						return w, true, false
+					}
+				} else if err == nil && uw == 0 {
+					// PL2 was disabled at boot; do not probe powerN_cap.
+					return 0, false, true
+				}
+			}
+			if p := base + "_cap"; h.Exists(p) {
+				uw, err := host.ReadInt(h, p)
+				if err == nil && uw > 0 {
+					if w := float64(uw) / 1e6; w <= b65SuperMaxW {
+						return w, false, false
+					}
+					return 0, false, false
+				}
+				if err == nil && uw == 0 {
+					disabled = true
 				}
 			}
 		}
 	}
-	return 0
+	return 0, false, disabled
 }
 
 // detectB65Super tells an Arc Pro B65 Super apart from a standard B65. Both
 // share PCI device ID 8086:e222; the Super raises boost clocks (up to 2750 MHz)
 // and board power (260 W reference, up to 280-302 W on partner cards). It only
-// probes xe sysfs while the card is awake, so it never wakes a sleeping GPU.
-func detectB65Super(h host.Host, g *model.GPU) {
-	if g.Device != b65Device || g.Driver != "xe" || g.Runtime == "suspended" || g.Survivability != "" {
-		return
+// probes xe sysfs while the card is awake, so it never wakes a sleeping GPU or
+// interrupts a suspend in progress.
+func detectB65Super(h host.Host, g *model.GPU, probePower bool) (fixedPower, powerDisabled bool) {
+	if !canProbeB65(g) {
+		return false, false
 	}
 	rp0 := host.ReadIntOr(h, Dev(g.BDF, "tile0/gt0/freq0/rp0_freq"), 0)
-	capW := b65PowerW(h, g.BDF)
+	var capW float64
+	if probePower {
+		capW, fixedPower, powerDisabled = b65Power(h, g.BDF)
+	}
 	if rp0 < b65SuperMinRP0 && capW < b65SuperMinW {
-		return
+		return fixedPower, powerDisabled
 	}
 	g.Model = b65SuperModel
 	g.TDPWatts = b65SuperTDP
-	if capW >= b65SuperMinW {
+	if capW > b65SuperTDP {
 		g.TDPWatts = int(math.Round(capW))
 	}
+	return fixedPower, powerDisabled
 }
 
 // RememberVariant keeps a B65 Super's model and TDP when xe cannot be queried
-// (while the card is suspended or bound to another driver), using the previous
-// reading of the same card or its recorded boot power limit.
+// (while the card is suspended, transitioning power state, in survivability
+// mode, or bound to another driver), or when a pre-7.5 kernel hides a partner
+// board's higher TBP behind a user-lowered power cap.
 func RememberVariant(g, prev *model.GPU, bootPowerW float64) {
+	rememberVariant(g, prev, bootPowerW, false)
+}
+
+func rememberVariant(g, prev *model.GPU, bootPowerW float64, fixedPower bool) {
 	if g == nil || g.Device != b65Device {
 		return
 	}
-	samePrev := prev != nil && prev.BDF == g.BDF && prev.Device == g.Device && prev.SubVendor == g.SubVendor && prev.SubDevice == g.SubDevice && prev.Model == b65SuperModel
-	if g.Model != b65SuperModel {
-		if samePrev {
-			g.Model, g.TDPWatts = prev.Model, prev.TDPWatts
+	samePrev := sameB65Super(g, prev)
+	if !canProbeB65(g) {
+		if g.Model != b65SuperModel {
+			if samePrev {
+				g.Model, g.TDPWatts = prev.Model, prev.TDPWatts
+			}
+			if bootPowerW >= b65SuperMinW && bootPowerW <= b65SuperMaxW {
+				g.Model = b65SuperModel
+				if w := max(b65SuperTDP, int(math.Round(bootPowerW))); w > g.TDPWatts {
+					g.TDPWatts = w
+				}
+			}
 			return
 		}
-		if bootPowerW >= b65SuperMinW && bootPowerW <= b65SuperMaxW {
-			g.Model, g.TDPWatts = b65SuperModel, int(math.Round(bootPowerW))
-		}
+	}
+	if g.Model != b65SuperModel || fixedPower {
 		return
 	}
 	if samePrev && prev.TDPWatts > g.TDPWatts {
 		g.TDPWatts = prev.TDPWatts
 	}
 	if bootPowerW >= b65SuperMinW && bootPowerW <= b65SuperMaxW {
-		if w := int(math.Round(bootPowerW)); w > g.TDPWatts {
+		if w := max(b65SuperTDP, int(math.Round(bootPowerW))); w > g.TDPWatts {
 			g.TDPWatts = w
 		}
 	}

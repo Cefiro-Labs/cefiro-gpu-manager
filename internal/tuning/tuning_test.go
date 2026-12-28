@@ -712,3 +712,24 @@ func TestProvisionDoesWhatItCan(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+func TestProvisionRefreshesB65SuperIdentity(t *testing.T) {
+	c := sim.B65Super(3)
+	c.TDP = 280
+	r := rigWith(t, "7.2", c)
+	// Simulate an early boot pci.Discover before xe published freq0/hwmon:
+	// the card looked like a 200 W standard B65, and power1_cap was already
+	// lowered below the saved 240 W target.
+	stale := *r.g
+	stale.Model, stale.TDPWatts = "Arc Pro B65", 200
+	if err := r.WriteAttr("/sys/bus/pci/devices/"+bdf+"/hwmon/hwmon4/power1_cap", "220000000"); err != nil {
+		t.Fatal(err)
+	}
+	e := plan.NewExec(context.Background(), r, nil)
+	if err := Provision(e, &stale, model.TuningConfig{PowerCap: n(240)}); err != nil {
+		t.Fatalf("Provision rejected 240W on B65 Super with stale GPU metadata: %v", err)
+	}
+	if s := r.state(); s.PowerCap.Value != 240 {
+		t.Errorf("got powerCap %.0f, want 240", s.PowerCap.Value)
+	}
+}
